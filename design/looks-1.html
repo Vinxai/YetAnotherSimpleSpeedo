@@ -1,0 +1,40 @@
+<!doctype html><meta charset=utf-8><style>
+*{box-sizing:border-box;margin:0}body{width:1500px;background:#101014;font-family:Bahnschrift,"DIN Alternate",sans-serif;font-stretch:75%;color:#fff}
+.row{display:flex;height:430px;border-bottom:3px solid #101014}.lab{width:220px;padding:34px 22px;background:#1b1b27}.lab b{font:700 34px Bahnschrift;font-stretch:75%;display:block}.lab p{font:400 17px/1.35 "Segoe UI";color:#b9b9c6;margin-top:10px}
+.sc{width:640px;position:relative;overflow:hidden}.d{background:radial-gradient(circle at 20% 20%,#7a3b4a,transparent 45%),radial-gradient(circle at 80% 90%,#2d5358,transparent 50%),#2b2628}.l{background:radial-gradient(circle at 25% 75%,#e9d9c2,transparent 50%),radial-gradient(circle at 85% 15%,#c78fb4,transparent 45%),#b3a797}
+svg{position:absolute;inset:0;font-family:Bahnschrift;font-stretch:75%;font-weight:700}
+</style><body><script>
+const N='#20202f',W='#fbfbff',G='#a9a9b4',MINT='#68e3cb',PINK='#f49bbb',VIO='#a184f7',YEL='#ffc94d',RED='#ff5b5b',GRN='#5fdc8a',BLU='#7fb4ff';
+const T=(x,y,s,t,o={})=>`<text x="${x}" y="${y}" font-size="${s}" text-anchor="${o.a||'start'}" fill="${o.f||W}" stroke="#14141d" stroke-width="${o.w??s*.13}" stroke-linejoin="round" paint-order="stroke" letter-spacing="${o.ls||0}">${t}</text>`;
+const glyph={
+ fuel:c=>`<path fill="${c}" d="M-8-9h10v18h-10zM-6-7v6h6v-6z" fill-rule="evenodd"/><path d="M3-6l4 3v9a2 2 0 0 1-3 0v-4h-2" fill="none" stroke="${c}" stroke-width="1.8"/>`,
+ nos:c=>`<path fill="none" stroke="${c}" stroke-width="3" d="M-7 0L0-6 7 0M-7 7L0 1 7 7"/>`,
+ rev:c=>`<path fill="none" stroke="${c}" stroke-width="2.4" d="M-7 6A9 9 0 1 1 7 6M0 1L5-5"/>`,
+ low:c=>`<path fill="${c}" d="M0-8c12 0 12 16 0 16z"/><path stroke="${c}" stroke-width="2" d="M-3-6l-6 2M-3-1l-6 2M-3 4l-6 2"/>`,
+ eng:c=>`<path fill="${c}" d="M-6-5h3v-2h-2v-2h8v2h-2v2h3l3 3h2v-2h2v9h-2v-2h-2l-3 3h-7l-3-3h-2v3h-2v-9h2v3h2z"/>`,
+ slip:c=>`<path fill="${c}" d="M-7-2l2-6h10l2 6v5h-3v-2h-8v2h-3z"/><path fill="none" stroke="${c}" stroke-width="2" d="M-5 4c4 2-3 3 1 6M4 4c4 2-3 3 1 6"/>`,
+ L:c=>`<path fill="${c}" d="M-9 0L0-8v5h8v6h-8v5z"/>`,R:c=>`<path fill="${c}" d="M9 0L0-8v5h-8v6h8v5z"/>`};
+const disc=(x,y,r,k,c,on=1,ring)=>`<g transform="translate(${x} ${y})"><circle r="${r}" fill="#25252e" fill-opacity="${on?1:.55}" stroke="#14141d" stroke-width="2"/>${ring??''}<g transform="scale(${r/15})">${glyph[k](on?c:'#77777f')}</g></g>`;
+const bar=(x,y,w,h,v,c,m)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#e4e0dd" fill-opacity=".28" stroke="${N}" stroke-width="3"/><rect x="${x+1.5}" y="${y+1.5}" width="${(w-3)*v}" height="${h-3}" fill="${c}"/>${m?`<rect x="${x+w*m-3}" y="${y-5}" width="6" height="${h+10}" fill="${W}" stroke="${N}" stroke-width="2.5"/>`:''}`;
+const lamps=(x,y,g,s,r=15)=>disc(x,y,r,'L',GRN,s.l)+disc(x+g,y,r,'low',s.hb?BLU:GRN,s.lb)+disc(x+2*g,y,r,'slip',YEL,s.sl)+disc(x+3*g,y,r,'eng',s.er?RED:YEL,s.en)+disc(x+4*g,y,r,'R',GRN,s.r);
+const fc=f=>f<=.15?RED:f<=.25?YEL:MINT;
+function card(s){let x=150,y=70,o='';o+=lamps(x+34,y-2,68,s,17);y+=34;
+ o+=`<rect x="${x}" y="${y}" width="340" height="224" fill="${s.li?'#d9cfc4':'#6d6670'}" fill-opacity=".5" stroke="#fff" stroke-opacity=".22" stroke-width="2"/><rect x="${x}" y="${y}" width="340" height="112" fill="${N}" fill-opacity=".93"/>`;
+ o+=T(x+204,y+93,104,s.v,{a:'end',w:0})+T(x+216,y+93,32,'KPH',{f:G,w:0})+`<path d="M${x+282} ${y+14}h44v50h-56z" fill="${s.sh?RED:W}"/>`+T(x+301,y+54,42,s.g,{a:'middle',f:s.sh?W:N,w:0});
+ o+=bar(x+14,y+126,312,24,s.n,s.sh?RED:W,.94)+disc(x+28,y+190,15,'fuel',fc(s.f))+bar(x+52,y+182,108,16,s.f,fc(s.f))+disc(x+194,y+190,15,'nos',VIO)+bar(x+218,y+182,108,16,s.o,VIO);return o}
+function bars(s){let x=150,y=112,o='';
+ o+=T(x+262,y+66,118,s.v,{a:'end'})+T(x+274,y+66,34,'KPH',{f:'#d5d5de'})+`<path d="M${x+290} ${y-24}h48v50h-60z" fill="${s.sh?RED:N}"/>`+T(x+311,y+16,42,s.g,{a:'middle',w:0});
+ [['rev',s.n,s.sh?RED:W,.94,24],['fuel',s.f,fc(s.f),0,18],['nos',s.o,VIO,0,18]].forEach(([k,v,c,m,h],i)=>{const Y=y+110+i*42;o+=bar(x+22,Y-h/2,318,h,v,c,m)+disc(x+14,Y,19,k,c)});
+ o+=lamps(x+100,y+236,46,s,16);return o}
+function ring(s){const cx=320,cy=226,R=132;let o='';const p=(r,a)=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)].map(v=>v.toFixed(1));
+ const arc=(r,a,b,c,w,op=1,cap='butt')=>`<path d="M${p(r,a)}A${r} ${r} 0 ${Math.abs(b-a)>180?1:0} ${b>a?1:0} ${p(r,b)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-opacity="${op}" stroke-linecap="${cap}"/>`;
+ o+=`<circle cx="${cx}" cy="${cy}" r="${R-17}" fill="${N}" fill-opacity=".82" stroke="#fff" stroke-opacity=".18" stroke-width="2"/>`;
+ o+=arc(R,134.2,405.8,N,21)+arc(R,135,405,'#8d8a94',15)+arc(R,135,135+270*s.n,s.sh?RED:W,15);
+ const m=135+270*.94;o+=`<path d="M${p(R-14,m)}L${p(R+14,m)}" stroke="${N}" stroke-width="11"/><path d="M${p(R-12,m)}L${p(R+12,m)}" stroke="${W}" stroke-width="6"/>`;
+ const q=R+27;[[215,145,s.o,VIO,'nos',145],[-35,35,s.f,fc(s.f),'fuel',35]].forEach(([a,b,v,c,k,b0])=>{o+=arc(q,a,b,N,16)+arc(q,a+(b>a?.6:-.6),b+(b>a?-.6:.6),'#8d8a94',10)+arc(q,b0,b0+(a-b)*v,c,10);const g=p(q+2,b0+(b>a?11:-11));o+=disc(+g[0],+g[1],17,k,c)});
+ o+=T(cx,cy+26,96,s.v,{a:'middle',w:0})+T(cx,cy+56,27,'KPH',{a:'middle',f:G,w:0})+`<path d="M${cx-18} ${cy+70}h44l-8 42h-44z" fill="${s.sh?RED:W}"/>`+T(cx,cy+105,36,s.g,{a:'middle',f:s.sh?W:N,w:0});
+ for(const [k,c,on,i] of [['L',GRN,s.l,-2],['low',s.hb?BLU:GRN,s.lb,-1],['slip',YEL,s.sl,0],['eng',s.er?RED:YEL,s.en,1],['R',GRN,s.r,2]]){const g=p(R+40,270+i*15.5);o+=disc(+g[0],+g[1],17,k,c,on)}return o}
+const A={v:113,g:3,n:.58,f:.62,o:.5,lb:1,l:0,r:1,sl:0,en:0},B={v:187,g:5,n:.96,f:.2,o:.25,lb:1,hb:1,l:0,r:0,sl:1,en:1,er:1,sh:1,li:1};
+for(const [n,t,f] of [['A  Card','The car info card: dark header, slanted gear tab, flat bars with a white shift mark.',card],['B  Bars','Like your health bars: no panel, outlined digits, round icons in front of each bar.',bars],['C  Ring','Keeps today\'s round dial, drawn the title\'s way: flat, dark outline, no glow.',ring]])
+ document.write(`<div class=row><div class=lab><b>${n}</b><p>${t}</p></div><div class="sc d"><svg viewBox="0 0 640 430">${f(A)}</svg></div><div class="sc l"><svg viewBox="0 0 640 430">${f(B)}</svg></div></div>`);
+</script>

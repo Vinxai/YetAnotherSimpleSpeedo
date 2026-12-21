@@ -1,0 +1,38 @@
+<!doctype html><meta charset=utf-8><style>
+*{box-sizing:border-box;margin:0}body{width:1640px;background:#101014;color:#fff}
+.row{display:flex;height:440px;border-bottom:3px solid #101014}.lab{width:220px;padding:34px 20px;background:#1b1b27;font-family:Bahnschrift;font-stretch:75%}.lab b{font-size:32px;display:block;line-height:1.05}.lab p{font:400 16.5px/1.38 "Segoe UI";color:#b9b9c6;margin-top:12px}
+.sc{width:500px;position:relative;overflow:hidden;border-right:3px solid #101014}.sc.s{width:420px;border:0}.half{position:absolute;left:0;right:0;height:50%;overflow:hidden}
+svg{position:absolute;font-family:Bahnschrift;font-stretch:75%;font-weight:700}.bg{inset:0;width:100%;height:100%}
+.disc{position:absolute;border-radius:50%}
+</style><body><script>
+const N='#1a1a26',W='#fbfbff',G='#b4b4c0',BL='#73cfe8',YEL='#ffc94d',RED='#ff5b5b',GRN='#5fdc8a',HI='#7fb4ff',TR='#8b8b97';
+let uid=0;
+const T=(x,y,s,t,f=W)=>`<text x="${x}" y="${y}" font-size="${s}" text-anchor="middle" fill="${f}">${t}</text>`;
+const glyph={
+ fuel:c=>`<path fill="${c}" d="M-8-9h10v18h-10zM-6-7v6h6v-6z" fill-rule="evenodd"/><path d="M3-6l4 3v9a2 2 0 0 1-3 0v-4h-2" fill="none" stroke="${c}" stroke-width="1.8"/>`,
+ nos:c=>`<path fill="none" stroke="${c}" stroke-width="3" d="M-7 0L0-6 7 0M-7 7L0 1 7 7"/>`,
+ low:c=>`<path fill="${c}" d="M0-8c12 0 12 16 0 16z"/><path stroke="${c}" stroke-width="2" d="M-3-6l-6 2M-3-1l-6 2M-3 4l-6 2"/>`,
+ eng:c=>`<path fill="${c}" d="M-6-5h3v-2h-2v-2h8v2h-2v2h3l3 3h2v-2h2v9h-2v-2h-2l-3 3h-7l-3-3h-2v3h-2v-9h2v3h2z"/>`,
+ slip:c=>`<path fill="${c}" d="M-7-2l2-6h10l2 6v5h-3v-2h-8v2h-3z"/><path fill="none" stroke="${c}" stroke-width="2" d="M-5 4c4 2-3 3 1 6M4 4c4 2-3 3 1 6"/>`,
+ L:c=>`<path fill="${c}" d="M-9 0L0-8v5h8v6h-8v5z"/>`,R:c=>`<path fill="${c}" d="M9 0L0-8v5h-8v6h8v5z"/>`};
+const disc=(x,y,r,k,c,on=1,full=0)=>`<g transform="translate(${x} ${y})"><circle r="${r}" fill="${full?c:'#22222d'}" fill-opacity="${on?1:.6}" stroke="${N}" stroke-width="2.5"/><g transform="scale(${r/15})">${glyph[k](full?N:on?c:'#80808b')}</g></g>`;
+const R=132,OUT=3.2,cx=250,cy=236,p=(r,a)=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)].map(v=>v.toFixed(2)).join(' ');
+// one ring piece with flat ends; stroked, so its outline is the same width on all four sides
+const sec=(r,w,a,b)=>{const A=Math.min(a,b),B=Math.max(a,b),o=r+w/2,i=r-w/2,l=B-A>180?1:0;return `M${p(o,A)}A${o} ${o} 0 ${l} 1 ${p(o,B)}L${p(i,B)}A${i} ${i} 0 ${l} 0 ${p(i,A)}Z`};
+const band=(r,w,a,b,v,c)=>`<path d="${sec(r,w,a,b)}" fill="${TR}" stroke="${N}" stroke-width="${2*OUT}" paint-order="stroke" stroke-linejoin="miter"/>`+(v>.003?`<path d="${sec(r,w,a,a+(b-a)*v)}" fill="${c}"/>`:'');
+const fc=f=>f<=.15?RED:f<=.25?YEL:BL;
+function dial(s){let o=band(R,14,135,405,s.n,s.sh?RED:W);const m=135+270*.94;
+ o+=`<path d="M${p(R-12.5,m)}L${p(R+12.5,m)}" stroke="${N}" stroke-width="11.5"/><path d="M${p(R-9.6,m)}L${p(R+9.6,m)}" stroke="${W}" stroke-width="5.4"/>`;
+ const q=R+28;o+=band(q,10,145,215,s.o,BL)+band(q,10,35,-35,s.f,fc(s.f));
+ const g=(a,k,c,full)=>{const [x,y]=p(q+15,a).split(' ');o+=disc(+x,+y,17,k,c,1,full)};g(133,'nos',BL,s.use);g(47,'fuel',fc(s.f));
+ o+=T(cx,cy+22,98,s.v)+T(cx,cy+53,27,'KPH',G)+T(cx,cy+98,42,s.g,s.sh?RED:W);
+ for(const [k,c,on,i] of [['L',GRN,s.l,-2],['low',s.hb?HI:GRN,s.lb,-1],['slip',YEL,s.sl,0],['eng',s.er?RED:YEL,s.en,1],['R',GRN,s.r,2]]){const [x,y]=p(R+41,270+i*15.5).split(' ');o+=disc(+x,+y,17,k,c,!!on)}return o}
+function scene(day){const i=++uid;const c=day?{sky:'#cfc3b0',road:'#a39a8d',line:'#f3ead6',kerb:'#d8cfc0',gr:'#7f8a4a',car:'#8c3f4d'}:{sky:'#1d2030',road:'#2c2c33',line:'#8f8a6a',kerb:'#4a4a55',gr:'#1f3a2c',car:'#a33a55'};
+ let b='';for(let k=0;k<46;k++){const x=(k*73)%520,y=300+(k*41)%150;b+=`<path d="M${x} ${y}l${3+k%5}-${14+k%9}l3 ${15+k%7}z" fill="${k%3?c.gr:c.kerb}"/>`}
+ return `<svg class=bg viewBox="0 0 500 440" preserveAspectRatio="xMidYMid slice"><filter id=n${i}><feTurbulence baseFrequency=".7" numOctaves="3"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 -.18"/></filter><rect width="500" height="440" fill="${c.sky}"/><path d="M0 120L500 60V440H0z" fill="${c.road}"/><path d="M0 290L500 150V190L0 345z" fill="${c.kerb}"/><path d="M0 345L500 190V440H0z" fill="${c.gr}" opacity=".55"/>${b}<g stroke="${c.line}" stroke-width="9"><path d="M20 215l90-22M170 180l90-22M320 145l90-22"/></g><rect x="300" y="60" width="150" height="62" rx="16" fill="${c.car}"/><rect x="325" y="40" width="96" height="36" rx="12" fill="${day?'#4c5b66':'#10131c'}"/><circle cx="312" cy="98" r="7" fill="${day?'#ffe7b0':'#ffd36b'}"/><circle cx="438" cy="98" r="7" fill="${day?'#ffe7b0':'#ff5a4a'}"/><g fill="${day?'#e8dcc4':'#ffcf7a'}"><rect x="40" y="26" width="16" height="22"/><rect x="72" y="22" width="16" height="22"/><rect x="104" y="18" width="16" height="22"/><rect x="180" y="14" width="16" height="22"/></g><rect width="500" height="440" filter="url(#n${i})" opacity=".7"/></svg>`}
+function put(day,s,blur,z,w,h){const x=w/2-250*z,y=h/2-(z<1?225:220)*z,r=(R-8.5)*z;const d=blur?`background:rgba(26,26,38,.46);backdrop-filter:blur(${13*z}px)`:`background:radial-gradient(circle,rgba(26,26,38,.80) 0,rgba(26,26,38,.78) 70%,rgba(26,26,38,.60) 100%)`;
+ return scene(day)+`<div class=disc style="left:${x+cx*z-r}px;top:${y+cy*z-r}px;width:${2*r}px;height:${2*r}px;${d}"></div><svg style="left:${x}px;top:${y}px" width="${500*z}" height="${440*z}" viewBox="0 0 500 440">${dial(s)}</svg>`}
+const A={v:113,g:3,n:.58,f:.62,o:.5,lb:1,r:1},B={v:187,g:5,n:.96,f:.2,o:.35,use:1,lb:1,hb:1,sl:1,en:1,er:1,sh:1};
+for(const [n,t,b] of [['1  Soft disc','Certain to work. See-through dark disc, no outline, a little lighter towards its edge.',0],['2  Real blur','The world behind the disc is blurred, like the title\'s cards. Needs an experiment first.',1]])
+ document.write(`<div class=row><div class=lab><b>${n}</b><p>${t}</p><p style="color:#80808c">Right: smaller, for judging the small details</p></div><div class=sc>${put(0,A,b,1,500,440)}</div><div class=sc>${put(1,B,b,1,500,440)}</div><div class="sc s"><div class=half style="top:0">${put(0,A,b,.6,420,220)}</div><div class=half style="bottom:0">${put(1,B,b,.6,420,220)}</div></div></div>`);
+</script>

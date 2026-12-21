@@ -1,0 +1,166 @@
+# YASS: Yet Another Simple Speedo
+
+A speedometer, drawn by [VISE](https://github.com/letilav0/VISE). It sits at the bottom right, follows what the
+title is doing, and gets out of the way when the title needs the space.
+
+Version 4.10.1, for title build 1.0.2.1 and VISE 0.7.1. On any other title build it switches itself off.
+
+![YASS while driving](docs/images/driving.png)
+
+- [What it shows](#what-it-shows)
+- [Two styles](#two-styles)
+- [What it does by itself](#what-it-does-by-itself)
+- [Screens, sizes and HDR](#screens-sizes-and-hdr)
+- [Install](#install)
+- [Settings](#settings)
+- [If something is wrong](#if-something-is-wrong)
+- [For developers](#for-developers)
+
+## What it shows
+
+| Part | What it tells |
+|---|---|
+| Speed | in KPH or MPH; in aircraft and boats in knots, if you like |
+| Rev bar | the engine's real revs. At the white mark the bar and the gear turn red: time to shift. In boats and planes it shows engine power, without a shift mark. Helicopters always run at the same revs, so it stays empty |
+| Gear | the gear you are in, R is reverse. Boats only show R, aircraft nothing |
+| Right bar | fuel: yellow at 25%, red at 15% |
+| Right bar, electric vehicles | battery charge, with a battery as its symbol instead of a pump. Recognised by itself when you get in |
+| Left bar | nitrous, only in cars that have it. The symbol turns blue while it is in use |
+| Engine lamp | yellow and red at the same damage where the title says "Engine damaged" and "Critical engine damage" |
+| Wheel slip lamp | the driven wheels spin faster than the road |
+| Headlight lamp | green for low beams, blue for high beams |
+| Indicator arrows | the car's own left and right indicators |
+| Underglow lamp | boats that have it: green while it is on |
+| Anchor lamp | boats: yellow while the anchor is down |
+| Landing gear lamp | aircraft that can retract it: green when down, yellow while it moves, red when broken |
+
+Every part except the speed and the revs can be switched off.
+
+| Electric vehicle | Nitrous and warning lamps |
+|---|---|
+| ![Battery symbol in an electric vehicle](docs/images/electric.png) | ![Nitrous bar and lamps](docs/images/nitrous-lamps.png) |
+
+| Boat | Plane |
+|---|---|
+| ![A boat with its anchor down](docs/images/boat.png) | ![A plane with its landing gear down](docs/images/plane.png) |
+
+## Two styles
+
+Both follow the title's own HUD. Change between them in the menu, also while driving.
+
+| Rounded | Square |
+|---|---|
+| ![Rounded style](docs/images/rounded.png) | ![Square style](docs/images/square.png) |
+| Round ends and a thin light outline, like the title's map | Straight ends and a thin dark outline, like the title's compass |
+
+## What it does by itself
+
+| When | The dial |
+|---|---|
+| You sit down in a vehicle, or start to get out | fades in or out |
+| A phone message or a call appears below it | moves up, exactly as far as the card needs, until the card is gone |
+| Button prompts appear, such as when you face someone | moves left; with a message above them it only moves up |
+| You look through races or other wide panels there | moves left of the panel |
+| You are in a race, with lap, place and time shown there | stays above them or to their left for the whole race: your choice |
+| You look at the phone | fades out |
+| The car menu, the weapon wheel or the cinematic camera is on | disappears at once, then fades back in |
+| The title is paused | is hidden |
+
+If you prefer, it can hide for messages and prompts instead of moving, or do nothing.
+
+| A message | Button prompts |
+|---|---|
+| ![The dial above a message](docs/images/message.png) | ![The dial left of button prompts](docs/images/prompts.png) |
+
+| In Races: Above | In Races: Left |
+|---|---|
+| ![The dial above lap, place and time](docs/images/race-above.png) | ![The dial left of lap, place and time](docs/images/race-left.png) |
+
+![The dial left of the list of races](docs/images/race-list.png)
+
+## Screens, sizes and HDR
+
+- **Any screen shape:** the dial sits opposite the minimap, as far from the side as the title's own HUD. On screens wider than 16:9 it follows
+  where the minimap is: in the middle area, or at the edge of the screen.
+- **Six sizes,** each drawn for itself, so digits and symbols stay sharp.
+- **HDR is recognised by itself.** The dial then uses HDR colours and is as bright as the title's own HUD, also when you change that brightness.
+- **Light:** about 0.1 ms per frame.
+- **Careful:** it only reads the title's memory and never writes to it.
+
+![The dial at the edge of an ultrawide screen](docs/images/screen-edge.png)
+
+## Install
+
+1. Close the title. It only loads plugins when it starts.
+2. Download this project (Code, then Download ZIP) and unpack it.
+3. Open its `compiled` folder and copy the two folders in it, `plugins` and `scripts`, into the title's folder, the one where VISE is installed.
+   It already has folders with these names: let Windows merge them, and replace files if it asks.
+4. Start the title, get into a vehicle, and press **End** for the settings.
+
+**Update:** the same again. Your settings are kept, they are in `plugins\yass.ini`. If you changed something in `scripts\yass.luau` yourself, keep a copy of it first.
+
+**Remove:** delete `plugins\yass.asi`, `plugins\yass.ini`, `scripts\yass.luau` and `scripts\lib\yass_art_*.luau` from the title folder.
+
+## Settings
+
+![The settings menu](docs/images/menu.png)
+
+**End** opens the menu. Up and Down pick a row, Left and Right change it, End closes it. Everything is saved in `plugins\yass.ini`.
+
+| Row | Choices |
+|---|---|
+| Speedo | on, off |
+| Units | MPH, KPH |
+| Aircraft and Boats | Same (as in cars), Knots |
+| Size | 0.75x to 2.0x. 1.0x is made for a 1440p screen; the same size is 0.75x at 1080p and 1.5x at 4K |
+| Style | Rounded (round ends, thin light outline like the title's map) or Square (straight ends, thin dark outline like the compass) |
+| Gear, Fuel Gauge, Nitrous Gauge | on, off |
+| Wheel Slip, Check Engine, Headlight and Indicator Lamps | on, off. Headlight is the underglow in boats |
+| Anchor and Landing Gear | on, off |
+| On Messages and Prompts | Move Away, Hide, Do Nothing. Changing it shows what the dial does for two seconds. Do Nothing also counts in races |
+| In Races | Above, Left (of lap, place and time) |
+| Position | Auto, Centered, Screen Edge |
+| HDR Colours | Auto, On, Off |
+
+**Position** only matters on screens wider than 16:9. The title keeps its HUD in a 16:9 area in the middle, and the dial mirrors the minimap there.
+If the HUD placement setting puts the minimap at the edge of the screen, Auto moves the dial to the opposite edge.
+
+## If something is wrong
+
+`vise.log` in the title folder has lines starting with `[yass]`:
+
+- `plugin 4.10.1 started`: the plugin is loaded. If it is missing, `yass.asi` is not in `plugins\`.
+- `connected to the plugin`: the script found it.
+- `title picture: HDR (...), HUD white 300 nits`: what it found out about the picture.
+- `not title build 1.0.2.1`: the title was updated, and YASS stays off until it is updated too.
+
+If the colours are too bright or too dull, set HDR Colours to On or Off instead of Auto.
+
+## For developers
+
+### What is where
+
+| Folder | Contents |
+|---|---|
+| `source\plugin\` | The plugin (C++): reads the title, owns the settings and their menu |
+| `source\script\` | The script (Luau): only draws the dial |
+| `source\artwork\` | The program that draws the digits and the symbols (C#) |
+| `source\tests\` | Tests, and previews without the title |
+| `source\tools\` | Helpers that look into the running title, read-only |
+| `design\` | Drafts of the look |
+| `compiled\` | The finished mod, laid out like the title folder. Made by `build.ps1`, do not edit it |
+| `licenses\` | Notices for code from others |
+
+### Build
+
+Needs Visual Studio 2022 Build Tools with C++. The rest comes with Windows.
+
+    powershell -ExecutionPolicy Bypass -File build.ps1
+    powershell -ExecutionPolicy Bypass -File test.ps1
+
+`build.ps1` makes everything in `compiled\`, `test.ps1` checks it. While the plugin's menu is open it asks the title, through VISE, to ignore the arrow keys.
+
+## Licence and credits
+
+YASS is under the MIT licence: `LICENSE`. It is a project of its own and needs nothing else besides VISE.
+`source\plugin\vise.h` is VISE's, also under the MIT licence: `licenses\VISE.txt`.
