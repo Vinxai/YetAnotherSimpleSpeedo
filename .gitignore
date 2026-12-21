@@ -1,6 +1,3 @@
 /build/
-/backup/
-/references/
-/source/tests/luau.exe
-/source/tests/*.exe
-__pycache__/
+/compiled/
+/release/

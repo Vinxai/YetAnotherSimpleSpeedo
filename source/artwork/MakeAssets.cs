@@ -1,7 +1,7 @@
-// Draws the speedo's symbols and digits at twice the size, shrinks them and packs them as text into lib\yass_art_<tenths>.luau, one file
-// for each size: VISE does not load a script file over 256 KB. The script loads the one it needs and tints it.
-// No PNG files: VISE looks a PNG up on disk each time it is
-// drawn, which took 0.3 ms per picture and frame. The disc and the bars are computed by the script itself.
+// Draws the speedo's symbols and digits at twice the size, shrinks them and packs them into build\art.bin, which becomes part of
+// yass.asi (art.hpp reads it). The plugin tints them. The disc and the bars are computed by the plugin itself.
+// Layout, little endian: for each digit 3 floats (where its ink starts and ends, how far the next digit is, in units). Then for
+// each size: pixels per unit times 10, the symbols, the digits. A sheet: width, height, columns, rows, number of bytes, bytes.
 // Two sheets for each size, white on clear:
 //   symbols: 8 columns of 18x16 units
 //       0-7   left | right | wheel slip | check engine | low beam | high beam | R | 1
@@ -16,7 +16,6 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Globalization;
 using System.IO;
-using System.Text;
 
 internal static class MakeAssets
 {
@@ -63,7 +62,7 @@ internal static class MakeAssets
         }
         if (icon >= 20 && icon <= 26)
         {
-            if (icon == 22) // as wide and as see-through as the line around the bars, see yass.luau
+            if (icon == 22) // as wide and as see-through as the line around the bars, see dial.hpp
                 using (Pen line = new Pen(Color.FromArgb(128, Color.White), .8f))
                     graphics.DrawEllipse(line, -plate + .4f, -plate + .4f, 2 * plate - .8f, 2 * plate - .8f);
             else if (icon == 25)
@@ -202,28 +201,24 @@ internal static class MakeAssets
         }
     }
 
-    static char Digit(int value) { return value == 57 ? 'c' : (char)(35 + value); } // 0..63, without the backslash
-
-    // Two characters a pixel (opacity, then brightness, 0..63 each); '!' and a count stand for clear pixels.
-    static string Pack(Bitmap sheet)
+    // Two bytes a pixel, opacity and brightness; 0 and a count stand for clear pixels
+    static byte[] Pack(Bitmap sheet)
     {
-        StringBuilder text = new StringBuilder();
+        MemoryStream bytes = new MemoryStream();
         int clear = 0;
-        for (int i = 0; i <= sheet.Width * sheet.Height; ++i)
+        for (int i = 0; i < sheet.Width * sheet.Height; ++i)
         {
-            Color c = i < sheet.Width * sheet.Height ? sheet.GetPixel(i % sheet.Width, i / sheet.Width) : Color.White;
-            int alpha = (c.A * 63 + 127) / 255;
-            if (alpha == 0 && clear < 63) { ++clear; continue; }
-            if (clear > 0) { text.Append('!').Append(Digit(clear)); clear = 0; }
-            if (i == sheet.Width * sheet.Height) break;
-            if (alpha == 0) clear = 1;
-            else text.Append(Digit(alpha)).Append(Digit((c.G * 63 + 127) / 255));
+            Color c = sheet.GetPixel(i % sheet.Width, i / sheet.Width);
+            if (c.A == 0 && clear < 255) { ++clear; continue; }
+            if (clear > 0) { bytes.WriteByte(0); bytes.WriteByte((byte)clear); clear = 0; }
+            if (c.A == 0) clear = 1;
+            else { bytes.WriteByte(c.A); bytes.WriteByte(c.G); }
         }
-        return text.ToString();
+        return bytes.ToArray();
     }
 
-    // One row of cells or more, packed as a Luau table
-    static string Sheet(int count, int columns, float cellW, float cellH, float scale, string preview, Action<Graphics, int> draw)
+    // Writes one sheet: rows of cells
+    static void Sheet(BinaryWriter file, int count, int columns, float cellW, float cellH, float scale, string preview, Action<Graphics, int> draw)
     {
         int width = (int)Math.Ceiling(cellW * scale), height = (int)Math.Ceiling(cellH * scale), rows = (count + columns - 1) / columns;
         using (Bitmap sheet = new Bitmap(width * columns, height * rows, PixelFormat.Format32bppPArgb))
@@ -236,8 +231,9 @@ internal static class MakeAssets
             using (Bitmap straight = sheet.Clone(new Rectangle(0, 0, sheet.Width, sheet.Height), PixelFormat.Format32bppArgb))
             {
                 if (preview != null) straight.Save(preview, ImageFormat.Png);
-                return string.Format(CultureInfo.InvariantCulture, "{{ w = {0}, h = {1}, columns = {2}, rows = {3}, data = [==[{4}]==] }}",
-                    sheet.Width, sheet.Height, columns, rows, Pack(straight));
+                byte[] data = Pack(straight);
+                foreach (int number in new int[] { sheet.Width, sheet.Height, columns, rows, data.Length }) file.Write(number);
+                file.Write(data);
             }
         }
     }
@@ -245,9 +241,8 @@ internal static class MakeAssets
     const float DigitSize = 38;
 
     // Where the ink of a digit starts and ends, and how far the next digit is, in units
-    static string Spacing()
+    static void Spacing(BinaryWriter file)
     {
-        StringBuilder text = new StringBuilder("{ ");
         using (FontFamily family = new FontFamily(Letters))
             for (int digit = 0; digit <= 9; ++digit)
                 using (GraphicsPath one = new GraphicsPath())
@@ -257,27 +252,27 @@ internal static class MakeAssets
                     one.AddString(letter, family, (int)FontStyle.Bold, DigitSize, PointF.Empty, StringFormat.GenericTypographic);
                     two.AddString(letter + letter, family, (int)FontStyle.Bold, DigitSize, PointF.Empty, StringFormat.GenericTypographic);
                     RectangleF ink = one.GetBounds();
-                    text.AppendFormat(CultureInfo.InvariantCulture, "{{ {0:0.00}, {1:0.00}, {2:0.00} }}, ", ink.Left, ink.Right, two.GetBounds().Right - ink.Right);
+                    file.Write(ink.Left);
+                    file.Write(ink.Right);
+                    file.Write(two.GetBounds().Right - ink.Right);
                 }
-        return text.Append("}").ToString();
     }
 
-    // MakeAssets <scripts folder> [folder for a look at the sheets]
+    // MakeAssets <art.bin> [folder for a look at the sheets]
     static int Main(string[] args)
     {
         string look = args.Length > 1 ? args[1] : null;
-        string spacing = Spacing(), folder = Path.Combine(args[0], "lib");
-        Directory.CreateDirectory(folder);
-        foreach (int tenths in new int[] { 18, 24, 30, 36, 42, 48 })
+        using (BinaryWriter file = new BinaryWriter(File.Create(args[0])))
         {
-            float scale = tenths / 10f;
-            string symbols = Sheet(31, 8, 18, 16, scale, look == null ? null : Path.Combine(look, "symbols_" + tenths + ".png"), Symbol);
-            string digits = Sheet(10, 5, 22, 32, scale, look == null ? null : Path.Combine(look, "digits_" + tenths + ".png"),
-                (g, digit) => Text(g, digit.ToString(CultureInfo.InvariantCulture), DigitSize, Color.White, 0, 0));
-            string text = "-- Made by source/artwork/MakeAssets.cs: the speedo's symbols and digits at " + scale.ToString(CultureInfo.InvariantCulture) +
-                " pixels per unit, packed\nreturn {\n    spacing = " + spacing + ",\n    symbols = " + symbols + ",\n    digits = " + digits + ",\n}\n";
-            if (text.Length > 250000) throw new Exception("yass_art_" + tenths + ".luau is too big for VISE");
-            File.WriteAllText(Path.Combine(folder, "yass_art_" + tenths + ".luau"), text);
+            Spacing(file);
+            foreach (int tenths in new int[] { 18, 24, 30, 36, 42, 48 }) // 0.75x, 1.0x, 1.25x, 1.5x, 1.75x and 2.0x in the menu
+            {
+                float scale = tenths / 10f;
+                file.Write(tenths);
+                Sheet(file, 31, 8, 18, 16, scale, look == null ? null : Path.Combine(look, "symbols_" + tenths + ".png"), Symbol);
+                Sheet(file, 10, 5, 22, 32, scale, look == null ? null : Path.Combine(look, "digits_" + tenths + ".png"),
+                    (g, digit) => Text(g, digit.ToString(CultureInfo.InvariantCulture), DigitSize, Color.White, 0, 0));
+            }
         }
         return 0;
     }

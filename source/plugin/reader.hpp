@@ -81,7 +81,7 @@ public:
     // Its left edge as a share of the 16:9 HUD width, 0 = not known. The display itself is as wide as the column, its rows are not.
     float activity_left() const
     {
-        uint32_t count, id;
+        uint32_t count;
         uint64_t list, rows[32];
         const uint64_t body = activity_shown() ? child(activity_, kActivityBody) : 0;
         if (!body || !m_.get(body + 0x16C, count) || !count || count > 32 || !m_.get(body + 0x170, list) || !m_.copy(list, rows, count * 8ull)) return 0;

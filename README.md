@@ -3,7 +3,7 @@
 A speedometer, drawn by [VISE](https://github.com/letilav0/VISE). It sits at the bottom right, follows what the
 title is doing, and gets out of the way when the title needs the space.
 
-Version 4.10.1, for title build 1.0.2.1 and VISE 0.7.1. On any other title build it switches itself off.
+Version 5.0.1, for title build 1.0.2.1 and VISE 0.9.0 or newer. On any other title build it switches itself off.
 
 ![YASS while driving](docs/images/driving.png)
 
@@ -84,7 +84,7 @@ If you prefer, it can hide for messages and prompts instead of moving, or do not
   where the minimap is: in the middle area, or at the edge of the screen.
 - **Six sizes,** each drawn for itself, so digits and symbols stay sharp.
 - **HDR is recognised by itself.** The dial then uses HDR colours and is as bright as the title's own HUD, also when you change that brightness.
-- **Light:** about 0.1 ms per frame.
+- **Light:** one file, and well under 0.1 ms per frame.
 - **Careful:** it only reads the title's memory and never writes to it.
 
 ![The dial at the edge of an ultrawide screen](docs/images/screen-edge.png)
@@ -92,14 +92,16 @@ If you prefer, it can hide for messages and prompts instead of moving, or do not
 ## Install
 
 1. Close the title. It only loads plugins when it starts.
-2. Download this project (Code, then Download ZIP) and unpack it.
-3. Open its `compiled` folder and copy the two folders in it, `plugins` and `scripts`, into the title's folder, the one where VISE is installed.
-   It already has folders with these names: let Windows merge them, and replace files if it asks.
+2. Download the newest `YASS-....zip` from [Releases](https://github.com/Vinxai/YetAnotherSimpleSpeedo/releases) and unpack it.
+3. Copy the `plugins` folder from it into the title's folder, the one where VISE is installed. It already has a folder with this name: let Windows
+   merge them, and replace the file if it asks.
 4. Start the title, get into a vehicle, and press **End** for the settings.
 
-**Update:** the same again. Your settings are kept, they are in `plugins\yass.ini`. If you changed something in `scripts\yass.luau` yourself, keep a copy of it first.
+**Update:** the same again. Your settings are kept, they are in `plugins\yass.ini`.
 
-**Remove:** delete `plugins\yass.asi`, `plugins\yass.ini`, `scripts\yass.luau` and `scripts\lib\yass_art_*.luau` from the title folder.
+**From version 4 or older:** also delete `scripts\yass.luau` and `scripts\lib\yass_art_*.luau`. They are not used any more.
+
+**Remove:** delete `plugins\yass.asi` and `plugins\yass.ini`.
 
 ## Settings
 
@@ -129,8 +131,9 @@ If the HUD placement setting puts the minimap at the edge of the screen, Auto mo
 
 `vise.log` in the title folder has lines starting with `[yass]`:
 
-- `plugin 4.10.1 started`: the plugin is loaded. If it is missing, `yass.asi` is not in `plugins\`.
-- `connected to the plugin`: the script found it.
+- `plugin 5.0.1 started`: the plugin is loaded. If it is missing, `yass.asi` is not in `plugins\`.
+- `needs VISE 0.9.0 or newer`: update VISE.
+- `waiting for yass.asi`: an old `scripts\yass.luau` is still there. Delete it.
 - `title picture: HDR (...), HUD white 300 nits`: what it found out about the picture.
 - `not title build 1.0.2.1`: the title was updated, and YASS stays off until it is updated too.
 
@@ -138,27 +141,23 @@ If the colours are too bright or too dull, set HDR Colours to On or Off instead 
 
 ## For developers
 
-### What is where
-
-| Folder | Contents |
-|---|---|
-| `source\plugin\` | The plugin (C++): reads the title, owns the settings and their menu |
-| `source\script\` | The script (Luau): only draws the dial |
-| `source\artwork\` | The program that draws the digits and the symbols (C#) |
-| `source\tests\` | Tests, and previews without the title |
-| `source\tools\` | Helpers that look into the running title, read-only |
-| `design\` | Drafts of the look |
-| `compiled\` | The finished mod, laid out like the title folder. Made by `build.ps1`, do not edit it |
-| `licenses\` | Notices for code from others |
-
-### Build
-
-Needs Visual Studio 2022 Build Tools with C++. The rest comes with Windows.
+Building needs Windows and Visual Studio 2022 or its free Build Tools, with C++. The rest comes with Windows.
 
     powershell -ExecutionPolicy Bypass -File build.ps1
-    powershell -ExecutionPolicy Bypass -File test.ps1
 
-`build.ps1` makes everything in `compiled\`, `test.ps1` checks it. While the plugin's menu is open it asks the title, through VISE, to ignore the arrow keys.
+This makes `compiled\plugins\yass.asi`, and `release\YASS-....zip` with it.
+
+| File | Contents |
+|---|---|
+| `source\plugin\speedo.cpp` | The plugin itself: starts and stops, collects what the others need |
+| `source\plugin\dial.hpp` | Where the dial goes and how it is drawn |
+| `source\plugin\menu.hpp` | The settings and their menu |
+| `source\plugin\reader.hpp`, `vehicle.hpp`, `memory.hpp` | Read the title's screen and the vehicle |
+| `source\plugin\hdr.hpp` | Finds out about HDR and its brightness |
+| `source\plugin\art.hpp`, `source\artwork\MakeAssets.cs` | The digits and symbols: read and draw them |
+| `source\plugin\vise.h` | VISE's plugin interface |
+
+While the menu is open the plugin asks the title, through VISE, to ignore the arrow keys.
 
 ## Licence and credits
 

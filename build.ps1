@@ -1,22 +1,23 @@
-# Builds everything in compiled\ from source\.
-#   powershell -ExecutionPolicy Bypass -File build.ps1 [-SkipArtwork]
-param([switch]$SkipArtwork)
+# Builds the mod from source\: compiled\plugins\yass.asi, and release\YASS-<version>.zip with it, ready to share.
+#   powershell -ExecutionPolicy Bypass -File build.ps1
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-New-Item -ItemType Directory -Force "$here\build", "$here\compiled\scripts" | Out-Null
+New-Item -ItemType Directory -Force "$here\build", "$here\release" | Out-Null
 
-# The plugin and the artwork do not depend on each other, so they are built at the same time
-$plugin = Start-Process -FilePath "$env:ComSpec" -ArgumentList "/c `"`"$here\source\plugin\build.cmd`"`"" -NoNewWindow -PassThru
-$null = $plugin.Handle # keeps the exit code readable
-$artwork = $true
-if (-not $SkipArtwork) {
-    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" -nologo "-out:$here\build\MakeAssets.exe" -r:System.Drawing.dll "$here\source\artwork\MakeAssets.cs"
-    if ($LASTEXITCODE -eq 0) { & "$here\build\MakeAssets.exe" "$here\compiled\scripts" }
-    $artwork = $LASTEXITCODE -eq 0
-}
-$plugin.WaitForExit()
-if ($plugin.ExitCode) { Write-Host 'The plugin was not built.'; exit 1 }
-if (-not $artwork) { Write-Host 'The artwork was not made.'; exit 1 }
+# The digits and symbols first: they become part of the plugin
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" -nologo "-out:$here\build\MakeAssets.exe" -r:System.Drawing.dll "$here\source\artwork\MakeAssets.cs"
+if ($LASTEXITCODE -eq 0) { & "$here\build\MakeAssets.exe" "$here\build\art.bin" }
+if ($LASTEXITCODE) { Write-Host 'The artwork was not made.'; exit 1 }
+& "$here\source\plugin\build.cmd"
+if ($LASTEXITCODE) { Write-Host 'The plugin was not built.'; exit 1 }
 
-Copy-Item -LiteralPath "$here\source\script\yass.luau" "$here\compiled\scripts\" -Force
-Write-Host 'Built in compiled\. Next: close the title and copy the folders in it into the title folder.'
+# The zip is laid out like the title's folder. The licences have to go with it.
+$version = [regex]::Match((Get-Content -Raw "$here\source\plugin\speedo.cpp"), 'info->version = view\("([^"]+)"\)').Groups[1].Value
+$zip = "$here\release\YASS-$version.zip"
+$pack = "$here\build\pack"
+if (Test-Path $pack) { Remove-Item $pack -Recurse }
+New-Item -ItemType Directory "$pack\plugins" | Out-Null
+Copy-Item "$here\compiled\plugins\yass.asi" "$pack\plugins"
+@('YASS', '', (Get-Content -Raw "$here\LICENSE"), 'VISE, whose plugin interface YASS uses', '', (Get-Content -Raw "$here\licenses\VISE.txt")) | Set-Content "$pack\YASS licences.txt" -Encoding UTF8
+Compress-Archive "$pack\*" $zip -Force
+Write-Host "Built compiled\plugins\yass.asi and release\YASS-$version.zip."
