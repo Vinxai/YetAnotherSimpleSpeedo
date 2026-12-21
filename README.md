@@ -42,7 +42,7 @@ Every part except the speed and the revs can be switched off.
 
 | Boat | Plane |
 |---|---|
-| ![A boat with its anchor down](docs/images/boat.png) | ![A plane with its landing gear down](docs/images/plane.png) |
+| ![A boat, with the anchor lamp](docs/images/boat.png) | ![A plane with its landing gear down](docs/images/plane.png) |
 
 ## Two styles
 
@@ -105,7 +105,7 @@ If you prefer, it can hide for messages and prompts instead of moving, or do not
 
 ## Settings
 
-![The settings menu](docs/images/menu.png)
+<img src="docs/images/menu.png" alt="The settings menu" width="400">
 
 **End** opens the menu. Up and Down pick a row, Left and Right change it, End closes it. Everything is saved in `plugins\yass.ini`.
 
