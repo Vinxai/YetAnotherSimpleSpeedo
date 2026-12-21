@@ -76,7 +76,9 @@ If you prefer, it can hide for messages and prompts instead of moving, or do not
 |---|---|
 | ![The dial above lap, place and time](docs/images/race-above.png) | ![The dial left of lap, place and time](docs/images/race-left.png) |
 
-![The dial left of the list of races](docs/images/race-list.png)
+| Choosing a race |
+|---|
+| ![The dial left of a race's details](docs/images/race-list.png) |
 
 ## Screens, sizes and HDR
 
