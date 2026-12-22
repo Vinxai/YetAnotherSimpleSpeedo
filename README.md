@@ -3,7 +3,7 @@
 A speedometer, drawn by [VISE](https://github.com/letilav0/VISE). It sits at the bottom right, follows what the
 title is doing, and gets out of the way when the title needs the space.
 
-Version 5.0.1, for title build 1.0.2.1 and VISE 0.9.0 or newer. On any other title build it switches itself off.
+Version 5.1.0, for title build 1.0.2.1 and VISE 0.9.0 or newer. On any other title build it switches itself off.
 
 ![YASS while driving](docs/images/driving.png)
 
@@ -111,10 +111,20 @@ If you prefer, it can hide for messages and prompts instead of moving, or do not
 
 **End** opens the menu. Up and Down pick a row, Left and Right change it, End closes it. Everything is saved in `plugins\yass.ini`.
 
+It is also in the title's **pause menu**, as **YASS**. The title stays paused while you change things, so you see the result on the dial when you go on.
+Opened from there, the menu is in the middle of the screen.
+Closing the menu takes you back to the pause menu.
+
+| | Keyboard | Controller |
+|---|---|---|
+| Pick a row | Up, Down | D-pad; in the pause menu also the left stick |
+| Change it | Left, Right; in the pause menu also Enter | D-pad; in the pause menu also the left stick and A / Cross |
+| Close | End, Backspace | B / Circle |
+
 | Row | Choices |
 |---|---|
 | Speedo | on, off |
-| Units | MPH, KPH |
+| Units | MPH, KPH, Auto. Auto follows the units in the title's settings |
 | Aircraft and Boats | Same (as in cars), Knots |
 | Size | 0.75x to 2.0x. 1.0x is made for a 1440p screen; the same size is 0.75x at 1080p and 1.5x at 4K |
 | Style | Rounded (round ends, thin light outline like the title's map) or Square (straight ends, thin dark outline like the compass) |
@@ -133,13 +143,23 @@ If the HUD placement setting puts the minimap at the edge of the screen, Auto mo
 
 `vise.log` in the title folder has lines starting with `[yass]`:
 
-- `plugin 5.0.1 started`: the plugin is loaded. If it is missing, `yass.asi` is not in `plugins\`.
+- `plugin 5.1.0 started`: the plugin is loaded. If it is missing, `yass.asi` is not in `plugins\`.
 - `needs VISE 0.9.0 or newer`: update VISE.
+- `pause menu entry ready`: YASS is in the pause menu. `no pause menu entry`: VISE had no room for it (four entries for all mods together) or could not
+  add it. End still opens the menu.
 - `waiting for yass.asi`: an old `scripts\yass.luau` is still there. Delete it.
 - `title picture: HDR (...), HUD white 300 nits`: what it found out about the picture.
+- `VISE converts to HDR itself, with white at 200 nits`: normal with VISE 0.9.7 or newer. VISE's white is then the brightest the dial can be. If your
+  HUD is brighter, set the environment variable `VISE_OVERLAY_HDR_NITS` to the HUD's number (80 to 1000) and restart the title. It also counts for
+  other mods that draw with VISE.
+- `menu: drawn in the title's lettering`: the menu uses the title's own font. VISE makes it while you play, so for the first minutes the menu can still have
+  VISE's font. It always has with VISE 0.9.0, or if the line says `using VISE's`.
+- `menu: the screen or HDR changed`: to be safe the menu then has VISE's font until you start the title again. After changing the resolution, HDR or the
+  window mode it is best to restart the title.
+- `the title's units: metric`: what Units = Auto goes by.
 - `not title build 1.0.2.1`: the title was updated, and YASS stays off until it is updated too.
 
-If the colours are too bright or too dull, set HDR Colours to On or Off instead of Auto.
+If the colours look washed out with VISE 0.9.7, update YASS to 5.1.0 or newer. If they are too bright or too dull, set HDR Colours to On or Off instead of Auto.
 
 ## For developers
 
@@ -154,12 +174,15 @@ This makes `compiled\plugins\yass.asi`, and `release\YASS-....zip` with it.
 | `source\plugin\speedo.cpp` | The plugin itself: starts and stops, collects what the others need |
 | `source\plugin\dial.hpp` | Where the dial goes and how it is drawn |
 | `source\plugin\menu.hpp` | The settings and their menu |
+| `source\plugin\gamefont.hpp` | The title's own font for the menu, from VISE |
+| `source\plugin\pad.hpp` | Reads the controller for the menu |
 | `source\plugin\reader.hpp`, `vehicle.hpp`, `memory.hpp` | Read the title's screen and the vehicle |
 | `source\plugin\hdr.hpp` | Finds out about HDR and its brightness |
+| `source\plugin\colour.hpp` | Turns colours into what the final frame needs, in SDR and HDR |
 | `source\plugin\art.hpp`, `source\artwork\MakeAssets.cs` | The digits and symbols: read and draw them |
 | `source\plugin\vise.h` | VISE's plugin interface |
 
-While the menu is open the plugin asks the title, through VISE, to ignore the arrow keys.
+While the menu is open the plugin asks the title, through VISE, to ignore the arrow keys, the D-pad and B / Circle.
 
 ## Licence and credits
 

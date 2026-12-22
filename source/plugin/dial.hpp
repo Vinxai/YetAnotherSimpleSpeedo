@@ -72,8 +72,7 @@ private:
     static double clamp(double value, double low, double high) { return std::min(std::max(value, low), high); }
 
     // -----------------------------------------------------------------------------------------
-    // Colour. VISE writes into the title's final frame as it is. With HDR on, that frame holds HDR10
-    // code values, so sRGB colours are converted to HDR10, as bright as the title's own HUD.
+    // Colour, as bright as the title's own HUD. How it gets into the final frame: colour.hpp
 
     struct Colour { double r, g, b; }; // 0 to 255
     static constexpr Colour kWhite{251, 251, 255}, kUnitGrey{180, 180, 192}, kGrey{128, 128, 139}; // the last one: a lamp that is off
@@ -88,18 +87,10 @@ private:
         return {from.r + (to.r - from.r) * share, from.g + (to.g - from.g) * share, from.b + (to.b - from.b) * share};
     }
 
-    Colour in_frame(Colour c) const // 0 to 1, for the final frame
+    Colour in_frame(const Colour& c) const // 0 to 1, for the final frame
     {
-        c = {c.r / 255, c.g / 255, c.b / 255};
-        if (!hdr_) return c;
-        const auto linear = [](double s) { return s <= .04045 ? s / 12.92 : std::pow((s + .055) / 1.055, 2.4); };
-        const auto pq = [this](double value) {
-            const double y = std::pow(std::max(0., value) * white_ / 10000, .1593017578125);
-            return std::pow((.8359375 + 18.8515625 * y) / (1 + 18.6875 * y), 78.84375);
-        };
-        c = {linear(c.r), linear(c.g), linear(c.b)};
-        return {pq(.627404 * c.r + .329282 * c.g + .0433136 * c.b), pq(.069097 * c.r + .91954 * c.g + .0113612 * c.b),
-                pq(.0163916 * c.r + .0880132 * c.g + .895595 * c.b)};
+        const Rgb out = frame_.colour({c.r / 255, c.g / 255, c.b / 255});
+        return {out.r, out.g, out.b};
     }
 
     // -----------------------------------------------------------------------------------------
@@ -258,10 +249,17 @@ private:
         const double disc_radius = disc * scale_;
         // How strong Square's outline and ground are. See-through things blend differently in HDR; these two look the same.
         const double line_share = hdr_ ? .2 : .3, ground_share = hdr_ ? .35 : .3;
-        const Colour dark = in_frame(kDark);
+        // Many pixels are the same: the last answer is kept, and the disc's for every opacity
+        const auto over_game = [this](const Colour& c, double a) { return frame_.over_game({c.r / 255, c.g / 255, c.b / 255}, a); };
+        std::vector<Rgba> disc_colours(1025);
+        for (int i = 0; i <= 1024; ++i) disc_colours[i] = over_game(kDark, i / 1024.);
+        Colour last{-1, -1, -1};
+        double last_a = -1;
+        Rgba last_out{};
         each_pixel(canvas, ox, oy, disc > 0 ? 0 : radius - reach, radius + reach, mirror, [&](uint32_t at, double dx, double dy) {
             const double distance = std::sqrt(dx * dx + dy * dy);
-            Colour colour = dark;
+            Colour colour = kDark;
+            bool plain = true; // only the disc
             double a = 0;
             if (disc > 0 && distance < disc_radius + 1) {
                 const double edge = 1 - distance / disc_radius;
@@ -272,22 +270,30 @@ private:
                 if (cover > 0 && square_) {
                     const double inner = clamp(.5 - out, 0, 1), ground = inner * ground_share, line = (cover - inner) * line_share;
                     a = a * (1 - ground - line) + ground + line;
-                    colour = in_frame(mixed(kDark, kSquareTrack, ground / a));
+                    colour = mixed(kDark, kSquareTrack, ground / a);
+                    plain = false;
                 } else if (cover > 0) { // the ground over the disc, then the line over both
                     const double ground = cover * kTrackAlpha, line = cover * (1 - clamp(.5 - out + kGap * scale_, 0, 1)) * kLineAlpha;
                     const double under = a * (1 - ground) * (1 - line), middle = ground * (1 - line);
                     a = under + middle + line;
-                    colour = in_frame({(kDark.r * under + kTrack.r * middle + kWhite.r * line) / a,
-                                       (kDark.g * under + kTrack.g * middle + kWhite.g * line) / a,
-                                       (kDark.b * under + kTrack.b * middle + kWhite.b * line) / a});
+                    colour = {(kDark.r * under + kTrack.r * middle + kWhite.r * line) / a,
+                              (kDark.g * under + kTrack.g * middle + kWhite.g * line) / a,
+                              (kDark.b * under + kTrack.b * middle + kWhite.b * line) / a};
+                    plain = false;
                 }
             }
             if (a <= 0) return;
+            if (!plain && (a != last_a || colour.r != last.r || colour.g != last.g || colour.b != last.b)) {
+                last = colour;
+                last_a = a;
+                last_out = over_game(colour, a);
+            }
+            const Rgba& out = plain ? disc_colours[static_cast<size_t>(std::min(a, 1.) * 1024 + .5)] : last_out;
             uint8_t* const pixel = &canvas.pixels[at];
-            pixel[0] = to_byte(colour.r);
-            pixel[1] = to_byte(colour.g);
-            pixel[2] = to_byte(colour.b);
-            pixel[3] = to_byte(a);
+            pixel[0] = to_byte(out.colour.r);
+            pixel[1] = to_byte(out.colour.g);
+            pixel[2] = to_byte(out.colour.b);
+            pixel[3] = to_byte(plain && !frame_.converted() ? a : out.alpha);
         });
         upload(canvas);
     }
@@ -305,6 +311,18 @@ private:
     {
         create(canvas, sheet.width, sheet.height);
         unpack(sheet, canvas.pixels);
+        // The plates of lamps that are off are the only see-through symbols on the title's picture, always in kDark
+        if (&canvas == &symbols_ && frame_.converted()) {
+            uint8_t opacity[256];
+            for (int i = 0; i < 256; ++i) opacity[i] = to_byte(frame_.over_game({kDark.r / 255, kDark.g / 255, kDark.b / 255}, i / 255.).alpha);
+            const int width = sheet.width / sheet.columns, height = sheet.height / sheet.rows;
+            for (const int cell : {PlateOff, SquareOff})
+                for (int y = cell / sheet.columns * height; y < (cell / sheet.columns + 1) * height; ++y)
+                    for (int x = cell % sheet.columns * width; x < (cell % sheet.columns + 1) * width; ++x) {
+                        uint8_t& a = canvas.pixels[(static_cast<size_t>(y) * sheet.width + x) * 4 + 3];
+                        a = opacity[a];
+                    }
+        }
         upload(canvas);
     }
 
@@ -459,6 +477,7 @@ private:
     const Art* art_ = nullptr;
     int size_step_ = 1;
     double scale_ = 2.4, white_ = 203;
+    Frame frame_;
     bool square_ = false, hdr_ = false;
     std::tuple<int, bool, bool, double> built_for_{-1, false, false, 0};
     int built_ = 0;
@@ -495,6 +514,7 @@ inline bool Dial::draw(const vise_draw_api_v1* api, const Telemetry& live, doubl
     square_ = g_options[Style].value != 0;
     hdr_ = hdr_colours();
     white_ = g_hud_white;
+    frame_ = Frame(hdr_, white_, g_vise_white);
     build(); // on foot too, so everything is ready when the player gets in
 
     if (is(flag::HudHidden)) return gone(); // car menu, weapon wheel or cinematic camera
@@ -511,7 +531,7 @@ inline bool Dial::draw(const vise_draw_api_v1* api, const Telemetry& live, doubl
     if (width < 320 || height < 240) return false;
 
     // Boats and aircraft have no gears to change, so there is no shift mark and full power is not red
-    const bool on_road = !has(flag::Boat | flag::Aircraft), in_knots = g_options[Knots].value && !on_road, kph = g_options[Kph].value != 0;
+    const bool on_road = !has(flag::Boat | flag::Aircraft), in_knots = g_options[Knots].value && !on_road, kph = in_kph();
     const double factor = in_knots ? 1.9438444924 : kph ? 3.6 : 2.2369362921;
     const double speed = ride.speed < .08f ? 0 : ride.speed;
     bool revs_known = has(flag::Revs);

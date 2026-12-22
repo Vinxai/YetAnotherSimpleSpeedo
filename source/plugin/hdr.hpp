@@ -147,6 +147,45 @@ private:
     Setting setting_{L"HUD_PLACEMENT", "hud_placement"};
 };
 
+// VISE 0.9.7 and newer convert what plugins draw to HDR themselves. Earlier ones do not, and the plugin interface does not tell (nor has
+// the file a version number), but the module that converts knows the name of the variable for its brightness.
+inline bool vise_converts(HMODULE core)
+{
+    static const char name[] = "VISE_OVERLAY_HDR_NITS";
+    if (!core) return false;
+    const auto* const base = reinterpret_cast<const char*>(core);
+    const auto* const headers = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const IMAGE_SECTION_HEADER* section = IMAGE_FIRST_SECTION(headers);
+    for (WORD i = 0; i < headers->FileHeader.NumberOfSections; ++i, ++section) { // constants: readable, and nothing else
+        if ((section->Characteristics & (IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE | IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_DISCARDABLE)) != IMAGE_SCN_MEM_READ) continue;
+        const char* const first = base + section->VirtualAddress;
+        const char* const last = first + section->Misc.VirtualSize;
+        if (std::search(first, last, name, name + sizeof(name)) != last) return true;
+    }
+    return false;
+}
+
+// How bright VISE makes white, in nits, read the way VISE reads it. 0: it leaves the colours to us.
+inline float vise_white(bool converts)
+{
+    if (!converts) return 0;
+    const auto variable = [](const char* name) {
+        char text[64] = "";
+        const DWORD length = GetEnvironmentVariableA(name, text, sizeof(text));
+        std::string found(text, length < sizeof(text) ? length : 0);
+        found.erase(0, found.find_first_not_of(" \t\r\n"));
+        found.erase(found.find_last_not_of(" \t\r\n") + 1);
+        for (char& c : found) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        return found;
+    };
+    const std::string on = variable("VISE_OVERLAY_HDR"), white = variable("VISE_OVERLAY_HDR_NITS");
+    if (on == "off" || on == "0" || on == "false" || on == "no") return 0;
+    char* end = nullptr;
+    const float value = strtof(white.c_str(), &end);
+    const bool number = !white.empty() && !*end && white.find_first_not_of("+.0123456789") == std::string::npos && value <= 100000;
+    return number ? std::min(std::max(value, 80.f), 1000.f) : 200;
+}
+
 inline HWND game_window()
 {
     struct Found { HWND window = nullptr; LONGLONG area = 0; } found;

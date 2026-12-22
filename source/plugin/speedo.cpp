@@ -2,7 +2,7 @@
 //   worker()   its own, every 10 ms: reads the title and the keys, and leaves what it found in g_live
 //   on_tick()  VISE's script tick, the only place where the title's functions may be called
 //   on_hud()   VISE's render thread, every drawn frame: draws the dial (dial.hpp) and the menu (menu.hpp)
-// Nothing here hooks anything or writes title memory. Of the title's functions it calls three questions about the screen, and
+// Nothing here hooks anything or writes title memory. Of the title's functions it calls a few questions (screen, units), and
 // DISABLE_CONTROL_ACTION while the menu is open, so the arrow keys do nothing else.
 #include <string>
 #include "dial.hpp"
@@ -18,9 +18,10 @@ constexpr float kEngineWarn = .30f, kEngineBad = .80f;
 HANDLE g_thread = nullptr, g_stop = nullptr;
 uint64_t g_base = 0;
 const vise_host_api_v1* g_host = nullptr;
-vise_handle_t g_tick{}, g_hud{};
-bool g_has_tick = false, g_has_hud = false;
+vise_handle_t g_tick{}, g_hud{}, g_entry{}; // g_entry: in the pause menu
+bool g_has_tick = false, g_has_hud = false, g_has_entry = false;
 std::atomic<bool> g_vise_menu{false};
+std::atomic<bool> g_paused{false}, g_drawing{false}; // g_drawing: VISE has drawn a frame
 std::atomic<uint32_t> g_screen{0}; // from the script tick: flag::PhoneOut, flag::BusyScreen
 SRWLOCK g_lock = SRWLOCK_INIT;     // for g_live
 speedo::Telemetry g_live;
@@ -36,6 +37,12 @@ double seconds()
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     return static_cast<double>(now.QuadPart) / frequency;
+}
+
+bool vise_menu_open()
+{
+    int32_t open = 0;
+    return g_host->is_menu_open(g_host->ctx, &open) == VISE_OK && open;
 }
 
 // A lamp comes on after 30 ms of slip and stays at least 200 ms, so it does not flicker.
@@ -74,6 +81,7 @@ DWORD WINAPI worker(void*)
 {
     speedo::Reader reader(GetCurrentProcess(), g_base);
     speedo::Keys keys;
+    speedo::Pads pads;
     Lamp slip;
     Trip trip;
     ULONGLONG preview_until = 0;
@@ -106,9 +114,19 @@ DWORD WINAPI worker(void*)
                 const std::string line = std::string("[yass] title picture: ") + (asked && display ? "HDR" : "SDR") + " (HDR asked for: " +
                                          (asked ? "yes" : "no") + ", display in HDR mode: " + (display ? "yes" : "no") + "), HUD white " + std::to_string(static_cast<int>(speedo::g_hud_white + .5f)) + " nits";
                 log(line.c_str());
+                const float vise = speedo::g_vise_white, hud = speedo::g_hud_white;
+                if (speedo::g_game_hdr && vise > 0) {
+                    const std::string own = std::to_string(static_cast<int>(vise + .5f)), wanted = std::to_string(static_cast<int>(hud + .5f));
+                    log(("[yass] VISE converts to HDR itself, with white at " + own + " nits" +
+                         (hud > vise + 5 ? ": less than the HUD. For the same brightness set the variable VISE_OVERLAY_HDR_NITS to " + wanted : "")).c_str());
+                }
             }
         }
-        if (keys.poll(!s.paused && !g_vise_menu) == speedo::Popup) preview_until = now + 2000; // show what it does
+        g_paused = s.paused;
+        const bool page = speedo::g_page || speedo::g_page_asked;
+        const uint32_t held = keys.wants_pad() ? pads.read(page) : speedo::pad::NotRead; // while driving the stick steers
+        if (keys.poll(s.paused, page ? vise_menu_open() : g_vise_menu.load(), held) == speedo::Popup) preview_until = now + 2000; // show what it does
+        if (keys.page_left) g_host->set_pause_page_active(g_host->ctx, g_entry, 0);
         if (s.handle != vehicle) {
             vehicle = s.handle;
             slip = Lamp{};
@@ -185,33 +203,87 @@ constexpr uint32_t joaat(const char* text)
     return hash + (hash << 15);
 }
 
-// Whether the phone is out. VISE knows, but its plugin interface does not have it: this is what it gives its own Luau plugin.
+// Two things VISE knows but does not have in its plugin interface. This is the table it gives its own Luau plugin.
+struct ViseTable { // only ever gets longer at its end
+    uint32_t size, rest[3];
+    void* ctx;
+    void* before[36];
+    vise_status_t(VISE_CALL* game_atlas)(void* ctx, const speedo::gamefont::Atlas** atlas, const char** reason);
+    void* between[2];
+    vise_status_t(VISE_CALL* phone_is_open)(void* ctx, int32_t* open);
+};
+static_assert(offsetof(ViseTable, game_atlas) == 312 && offsetof(ViseTable, phone_is_open) == 336);
+
+using GetTable = int(VISE_CALL*)(void* table, uint32_t size);
+GetTable vise_export(const char* name)
+{
+    const HMODULE core = GetModuleHandleW(L"vise_core.dll");
+    return core ? reinterpret_cast<GetTable>(GetProcAddress(core, name)) : nullptr;
+}
+
+// Null while it is not ready
+const ViseTable* vise_table()
+{
+    static const GetTable get = vise_export("vise_core_get_gameui_api");
+    static ViseTable table{};
+    if (get && !table.size && (!get(&table, sizeof(table)) || table.size < sizeof(table))) table = {};
+    return table.size ? &table : nullptr;
+}
+
 bool phone_out()
 {
-    using GetTable = int(VISE_CALL*)(void* table, uint32_t size);
-    using IsOpen = vise_status_t(VISE_CALL*)(void* ctx, int32_t* open);
-    struct Table { uint32_t size, rest[3]; void* ctx; void* before[39]; IsOpen phone_is_open; }; // only ever gets longer at its end
-    static_assert(offsetof(Table, phone_is_open) == 336);
-    static const GetTable get = [] {
-        const HMODULE core = GetModuleHandleW(L"vise_core.dll");
-        return core ? reinterpret_cast<GetTable>(GetProcAddress(core, "vise_core_get_gameui_api")) : nullptr;
-    }();
-    static Table table{};
-    if (get && !table.size && (!get(&table, sizeof(table)) || table.size < sizeof(table))) table = {}; // not ready yet
+    const ViseTable* const table = vise_table();
     int32_t open = 0;
-    return table.size && table.phone_is_open && table.phone_is_open(table.ctx, &open) == VISE_OK && open;
+    return table && table->phone_is_open && table->phone_is_open(table->ctx, &open) == VISE_OK && open;
+}
+
+// Gets the title's lettering for the menu, see gamefont.hpp. VISE makes it when first asked, and that can take a while.
+void look_for_font()
+{
+    static double next = 0;
+    static bool over = false, told = false;
+    const double now = seconds();
+    if (over || now < next || !g_drawing) return; // earlier VISE has nowhere to keep the picture, and loses it
+    next = now + 1;
+    struct Bridge { uint32_t size; void* ctx; void* before[28]; speedo::gamefont::DrawPart draw; }; // drawing it came with VISE 0.9.1
+    static_assert(offsetof(Bridge, draw) == 240);
+    static Bridge bridge{};
+    if (!bridge.size) {
+        const GetTable get = vise_export("vise_core_get_ui_bridge");
+        if (!get || !get(&bridge, sizeof(bridge)) || bridge.size < sizeof(bridge) || !bridge.draw) {
+            over = true;
+            return log("[yass] menu: this VISE cannot draw the title's lettering, using VISE's");
+        }
+    }
+    const ViseTable* const table = vise_table();
+    if (!table || !table->game_atlas) return;
+    const speedo::gamefont::Atlas* atlas = nullptr;
+    const char* reason = nullptr;
+    const vise_status_t status = table->game_atlas(table->ctx, &atlas, &reason);
+    if (status == VISE_OK && !atlas) return; // being made
+    if (status == VISE_OK) {
+        over = true;
+        return log(speedo::gamefont::learn(*atlas, bridge.draw, bridge.ctx) ? "[yass] menu: got the title's lettering" : "[yass] menu: the title's lettering is not complete, using VISE's");
+    }
+    if (status == VISE_ERR_UNAVAILABLE) return;
+    if (status != VISE_ERR_NOT_FOUND) over = true; // VISE itself tries again when the title has not opened the file yet
+    if (!told) log(("[yass] menu: no title lettering " + std::string(over ? "" : "yet ") + "(" + (reason ? reason : "no reason given") + "), using VISE's").c_str());
+    told = true;
 }
 
 // Asks the title a question without arguments. False if VISE does not know it.
 struct Question {
     const char* name;
     uint64_t hash = 0;
+    bool known = false; // whether the last answer is one
     bool ask()
     {
+        known = false;
         if (!hash && g_host->resolve_native_name(g_host->ctx, view(name), &hash) != VISE_OK) hash = 0;
         vise_native_ctx_v1 call{};
         call.size = sizeof(call);
-        return hash && g_host->invoke_native(g_host->ctx, hash, &call) == VISE_OK && call.return_count && (call.returns[0] & 0xFF);
+        known = hash && g_host->invoke_native(g_host->ctx, hash, &call) == VISE_OK && call.return_count;
+        return known && (call.returns[0] & 0xFF);
     }
 };
 
@@ -225,17 +297,74 @@ void look_at_screen()
     static Question questions[] = {{"CAMERA::IS_SCREEN_FADED_OUT"}, {"ANIMSCENE::_IS_CUTSCENE_PLAYING"}, {"DLC::GET_IS_LOADING_SCREEN_ACTIVE"}};
     bool busy = false;
     for (Question& question : questions) busy = busy || question.ask();
-    g_screen = (busy ? speedo::flag::BusyScreen : 0u) | (phone_out() ? speedo::flag::PhoneOut : 0u);
+    const bool out = phone_out();
+    g_screen = (busy ? speedo::flag::BusyScreen : 0u) | (out ? speedo::flag::PhoneOut : 0u);
+
+    static Question metric{"MISC::SHOULD_USE_METRIC_MEASUREMENTS"};
+    static int metric_before = -1;
+    const int in_metric = metric.ask();
+    if (metric.known && metric_before != in_metric) {
+        metric_before = in_metric;
+        speedo::g_game_metric = in_metric != 0;
+        log(in_metric ? "[yass] the title's units: metric" : "[yass] the title's units: imperial");
+    }
 }
 
-// While the menu is open the title ignores what the arrow keys (and the D-pad) would do: phone,
-// radio, its own menus. Driving and looking around stay on. VISE's own menus do it the same way.
+// The entry in the title's pause menu. Both are called on the title's thread, and only pass it on to worker()
+int32_t VISE_CALL on_entry(void*, vise_handle_t entry)
+{
+    if (!g_paused) return 0; // the button was meant for another menu of the title
+    if (g_host->set_pause_page_active(g_host->ctx, entry, 1) == VISE_OK) speedo::g_page_asked = true;
+    return 1;
+}
+
+// While our page is open: the pause menu does nothing. The first few kinds of command go to the log, once each.
+int32_t VISE_CALL on_command(void*, vise_handle_t, const vise_pause_command_v1* command)
+{
+    static uint64_t seen[12];
+    for (uint64_t& one : seen) {
+        if (!command || one == command->event_rva) break;
+        if (one) continue;
+        one = command->event_rva;
+        char line[80];
+        sprintf_s(line, "[yass] pause menu command held back: kind %u, event %llX", command->kind, static_cast<unsigned long long>(one));
+        log(line);
+        break;
+    }
+    return 1;
+}
+
+// VISE may not be ready for it at the start: then from the tick, every 5 s for a minute.
+// The page is left with set_pause_page_active(0). After return_to_pause_entry (seen in VISE 0.9.7) the entry cannot be picked
+// again until another one was selected: the button then opens the title's own Settings, which VISE made the entry from.
+int g_entry_tries = 0;
+double g_next_try = 0;
+void add_entry()
+{
+    const double now = seconds();
+    if (g_has_entry || g_entry_tries >= 12 || (g_entry_tries && now < g_next_try)) return;
+    g_next_try = now + 5;
+    ++g_entry_tries;
+    vise_pause_entry_desc_v1 entry{};
+    entry.size = sizeof(entry);
+    entry.label = view("YASS");
+    entry.on_select = on_entry;
+    entry.on_command = on_command;
+    const vise_status_t status = g_host->register_pause_entry(g_host->ctx, &entry, &g_entry);
+    g_has_entry = status == VISE_OK;
+    if (g_has_entry) log("[yass] pause menu entry ready");
+    else if (g_entry_tries == 12) log(("[yass] no pause menu entry: " + std::string(vise_status_name(status)) + ". The menu still opens with End").c_str());
+}
+
+// While the menu is open the title ignores what the arrow keys, the D-pad and B / Circle would do: phone,
+// radio, its own menus, melee, reload, cover. Driving and looking around stay on. VISE's own menus do it the same way.
 void VISE_CALL on_tick(void*, double)
 {
-    int32_t open = 0;
-    g_vise_menu = g_host->is_menu_open(g_host->ctx, &open) == VISE_OK && open;
+    g_vise_menu = vise_menu_open();
+    add_entry();
     look_at_screen();
-    if (!speedo::g_menu_open) return;
+    look_for_font();
+    if (!speedo::g_menu_open && !speedo::g_hold_back) return;
     static constexpr uint32_t controls[] = {
         joaat("INPUT_GAME_MENU_UP"), joaat("INPUT_GAME_MENU_DOWN"), joaat("INPUT_GAME_MENU_LEFT"), joaat("INPUT_GAME_MENU_RIGHT"),
         joaat("INPUT_GAME_MENU_TAB_LEFT"), joaat("INPUT_GAME_MENU_TAB_RIGHT"),
@@ -246,6 +375,10 @@ void VISE_CALL on_tick(void*, double)
         0x972F8D1E,             // character wheel
         0xF1301666,             // headlights
         0x7F8D09B8,             // next camera
+        // B / Circle
+        joaat("INPUT_GAME_MENU_CANCEL"), joaat("INPUT_FRONTEND_CANCEL"), joaat("INPUT_CELLPHONE_CANCEL"), 0x22A3B800,
+        joaat("INPUT_MELEE_ATTACK_LIGHT"), joaat("INPUT_MELEE_ATTACK_HEAVY"), 0xB2F377E8, joaat("INPUT_RELOAD"),
+        joaat("INPUT_COVER"), joaat("INPUT_DUCK"), 0x06052D11, // the last: dive
     };
     for (const uint64_t group : {0, 2})
         for (const uint32_t control : controls) {
@@ -279,13 +412,23 @@ void VISE_CALL on_hud(void*, const vise_draw_api_v1* draw)
         }
     }
     speedo::draw_menu(draw);
+    g_drawing = true;
+    static int told = 0;
+    const int state = speedo::gamefont::g_state;
+    if (state != told) {
+        told = state;
+        log(state == 1 ? "[yass] menu: drawn in the title's lettering" : state == 2 ? "[yass] menu: VISE does not draw the title's lettering, using VISE's"
+                       : "[yass] menu: the screen or HDR changed, using VISE's lettering until the title is started again");
+    }
 }
 
 void stop()
 {
     if (g_has_hud) g_host->unregister_hud(g_host->ctx, g_hud);
     if (g_has_tick) g_host->unregister_tick(g_host->ctx, g_tick);
-    g_has_hud = g_has_tick = false;
+    if (g_has_entry) g_host->unregister_pause_entry(g_host->ctx, g_entry);
+    g_has_hud = g_has_tick = g_has_entry = false;
+    g_entry_tries = 0;
     if (g_thread) {
         SetEvent(g_stop);
         WaitForSingleObject(g_thread, INFINITE);
@@ -294,7 +437,7 @@ void stop()
     if (g_stop) CloseHandle(g_stop);
     g_thread = g_stop = nullptr;
     g_live = {};
-    speedo::g_menu_open = false;
+    speedo::g_menu_open = speedo::g_page = speedo::g_page_asked = speedo::g_hold_back = false;
 }
 
 
@@ -314,7 +457,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     info->abi_major = VISE_ABI_MAJOR;
     info->abi_minor = 10;
     info->name = view("yass");
-    info->version = view("5.0.1");
+    info->version = view("5.1.0");
     info->author = view("Vinxai");
 
     vise_target_image_info_v1 image{};
@@ -326,6 +469,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     g_host = host;
     g_base = image.base_address;
     speedo::load_settings();
+    speedo::g_vise_white = speedo::vise_white(speedo::vise_converts(GetModuleHandleW(L"vise_core.dll")));
     g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (g_stop) g_thread = CreateThread(nullptr, 0, worker, nullptr, 0, nullptr);
     if (!g_thread) {
@@ -334,9 +478,10 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     g_has_hud = host->register_hud(host->ctx, on_hud, nullptr, &g_hud) == VISE_OK;
     g_has_tick = host->register_tick(host->ctx, on_tick, nullptr, &g_tick) == VISE_OK;
+    add_entry();
     if (!g_has_hud || !g_has_tick)
         host->log(host->ctx, VISE_LOG_WARN, view("[yass] VISE did not let it draw or ask the title: not everything will work"));
-    log("[yass] plugin 5.0.1 started");
+    log("[yass] plugin 5.1.0 started");
     return VISE_OK;
 }
 
