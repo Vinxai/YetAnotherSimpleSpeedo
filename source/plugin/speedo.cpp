@@ -77,6 +77,8 @@ struct Trip {
     }
 };
 
+void leave_page(bool paused);
+
 DWORD WINAPI worker(void*)
 {
     speedo::Reader reader(GetCurrentProcess(), g_base);
@@ -126,7 +128,7 @@ DWORD WINAPI worker(void*)
         const bool page = speedo::g_page || speedo::g_page_asked;
         const uint32_t held = keys.wants_pad() ? pads.read(page) : speedo::pad::NotRead; // while driving the stick steers
         if (keys.poll(s.paused, page ? vise_menu_open() : g_vise_menu.load(), held) == speedo::Popup) preview_until = now + 2000; // show what it does
-        if (keys.page_left) g_host->set_pause_page_active(g_host->ctx, g_entry, 0);
+        if (keys.page_left) leave_page(s.paused);
         if (s.handle != vehicle) {
             vehicle = s.handle;
             slip = Lamp{};
@@ -230,6 +232,24 @@ const ViseTable* vise_table()
     return table.size ? &table : nullptr;
 }
 
+// VISE 0.9.8 made that table longer, and is known by it: its interface version is the same as before
+bool vise_lists_plugins()
+{
+    constexpr uint32_t kSize098 = 768;
+    static const GetTable get = vise_export("vise_core_get_gameui_api");
+    static uint64_t table[kSize098 / 8]{};
+    return get && get(table, kSize098) && static_cast<uint32_t>(table[0]) >= kSize098;
+}
+
+// Our menu was closed, on worker(). VISE 0.9.8 goes back to its list of plugins, unless the title goes on already. Before 0.9.8
+// return_to_pause_entry must not be used: the entry could then not be picked again until another one was selected, because the
+// button opened the title's own Settings, which VISE makes the entry from.
+void leave_page(bool paused)
+{
+    if (paused && vise_lists_plugins() && g_host->return_to_pause_entry(g_host->ctx, g_entry) == VISE_OK) return;
+    g_host->set_pause_page_active(g_host->ctx, g_entry, 0);
+}
+
 bool phone_out()
 {
     const ViseTable* const table = vise_table();
@@ -310,7 +330,8 @@ void look_at_screen()
     }
 }
 
-// The entry in the title's pause menu. Both are called on the title's thread, and only pass it on to worker()
+// The entry in the title's pause menu. Both only pass it on to worker(). They are called on the title's thread; since VISE 0.9.8,
+// which lists the entries of all mods under "VISE Plugins", on_entry on the thread that draws
 int32_t VISE_CALL on_entry(void*, vise_handle_t entry)
 {
     if (!g_paused) return 0; // the button was meant for another menu of the title
@@ -335,8 +356,6 @@ int32_t VISE_CALL on_command(void*, vise_handle_t, const vise_pause_command_v1* 
 }
 
 // VISE may not be ready for it at the start: then from the tick, every 5 s for a minute.
-// The page is left with set_pause_page_active(0). After return_to_pause_entry (seen in VISE 0.9.7) the entry cannot be picked
-// again until another one was selected: the button then opens the title's own Settings, which VISE made the entry from.
 int g_entry_tries = 0;
 double g_next_try = 0;
 void add_entry()
@@ -457,7 +476,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     info->abi_major = VISE_ABI_MAJOR;
     info->abi_minor = 10;
     info->name = view("yass");
-    info->version = view("5.1.0");
+    info->version = view("5.1.1");
     info->author = view("Vinxai");
 
     vise_target_image_info_v1 image{};
@@ -481,7 +500,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     add_entry();
     if (!g_has_hud || !g_has_tick)
         host->log(host->ctx, VISE_LOG_WARN, view("[yass] VISE did not let it draw or ask the title: not everything will work"));
-    log("[yass] plugin 5.1.0 started");
+    log("[yass] plugin 5.1.1 started");
     return VISE_OK;
 }
 

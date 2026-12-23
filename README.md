@@ -3,7 +3,7 @@
 A speedometer, drawn by [VISE](https://github.com/letilav0/VISE). It sits at the bottom right, follows what the
 title is doing, and gets out of the way when the title needs the space.
 
-Version 5.1.0, for title build 1.0.2.1 and VISE 0.9.0 or newer. On any other title build it switches itself off.
+Version 5.1.1, for title build 1.0.2.1 and VISE 0.9.0 or newer. On any other title build it switches itself off.
 
 ![YASS while driving](docs/images/driving.png)
 
@@ -111,9 +111,9 @@ If you prefer, it can hide for messages and prompts instead of moving, or do not
 
 **End** opens the menu. Up and Down pick a row, Left and Right change it, End closes it. Everything is saved in `plugins\yass.ini`.
 
-It is also in the title's **pause menu**, as **YASS**. The title stays paused while you change things, so you see the result on the dial when you go on.
+It is also in the title's **pause menu**: **VISE Plugins**, then **YASS**. Before VISE 0.9.8 it is **YASS** in the pause menu itself. The title stays paused while you change things, so you see the result on the dial when you go on.
 Opened from there, the menu is in the middle of the screen.
-Closing the menu takes you back to the pause menu.
+Closing the menu takes you back to where you opened it.
 
 | | Keyboard | Controller |
 |---|---|---|
@@ -143,10 +143,10 @@ If the HUD placement setting puts the minimap at the edge of the screen, Auto mo
 
 `vise.log` in the title folder has lines starting with `[yass]`:
 
-- `plugin 5.1.0 started`: the plugin is loaded. If it is missing, `yass.asi` is not in `plugins\`.
+- `plugin 5.1.1 started`: the plugin is loaded. If it is missing, `yass.asi` is not in `plugins\`.
 - `needs VISE 0.9.0 or newer`: update VISE.
-- `pause menu entry ready`: YASS is in the pause menu. `no pause menu entry`: VISE had no room for it (four entries for all mods together) or could not
-  add it. End still opens the menu.
+- `pause menu entry ready`: YASS is in the pause menu. `no pause menu entry`: VISE had no room for it (before VISE 0.9.8: four entries for all mods together) or
+  could not add it. End still opens the menu.
 - `waiting for yass.asi`: an old `scripts\yass.luau` is still there. Delete it.
 - `title picture: HDR (...), HUD white 300 nits`: what it found out about the picture.
 - `VISE converts to HDR itself, with white at 200 nits`: normal with VISE 0.9.7 or newer. VISE's white is then the brightest the dial can be. If your
