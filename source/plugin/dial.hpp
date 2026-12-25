@@ -1,6 +1,7 @@
 // The dial: where it goes and how it is drawn. Runs on VISE's render thread, once per drawn frame.
 // Lengths are in units from the middle of the dial, times the scale (pixels per unit).
 #pragma once
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <tuple>
@@ -43,6 +44,15 @@ class Dial {
 public:
     // `now` in seconds. Returns whether the dial is on screen.
     bool draw(const vise_draw_api_v1* api, const Telemetry& live, double now);
+
+    // Gives the pictures back to VISE, which does not do it by itself when it reloads a plugin, and has only 16 for all of them.
+    // For the shutdown, when draw() is not called any more.
+    void release_pictures()
+    {
+        for (Canvas* canvas : pictures()) release(*canvas);
+        built_for_ = {-1, false, false, 0};
+        built_ = 0;
+    }
 
 private:
     static constexpr double kPi = 3.14159265358979323846;
@@ -120,7 +130,7 @@ private:
 
     void release(Canvas& canvas) const
     {
-        if (canvas.id) api_->destroy_canvas(api_->ctx, canvas.id);
+        if (canvas.id) destroy_(destroy_ctx_, canvas.id);
         canvas = {};
     }
 
@@ -423,13 +433,16 @@ private:
     // The pictures are made again when the size, the style, the HDR setting or the HUD's brightness changes: one per frame
 
     static constexpr int kPictures = 8;
+    std::array<Canvas*, kPictures> pictures()
+    {
+        return {&dial_, &symbols_, &digits_, &rev_bar_.canvas, &fuel_track_, &fuel_bar_.canvas, &nitrous_track_, &nitrous_bar_.canvas};
+    }
 
     void build()
     {
         const auto wanted = std::make_tuple(size_step_, square_, hdr_, white_);
         if (wanted != built_for_) {
-            for (Canvas* canvas : {&dial_, &symbols_, &digits_, &rev_bar_.canvas, &fuel_track_, &fuel_bar_.canvas, &nitrous_track_, &nitrous_bar_.canvas})
-                release(*canvas);
+            for (Canvas* canvas : pictures()) release(*canvas);
             built_for_ = wanted;
             built_ = 0;
         }
@@ -473,7 +486,9 @@ private:
         return false;
     }
 
-    const vise_draw_api_v1* api_ = nullptr;
+    const vise_draw_api_v1* api_ = nullptr; // only valid in draw()
+    decltype(vise_draw_api_v1::destroy_canvas) destroy_ = nullptr; // kept from it, for release_pictures()
+    void* destroy_ctx_ = nullptr;
     const Art* art_ = nullptr;
     int size_step_ = 1;
     double scale_ = 2.4, white_ = 203;
@@ -501,6 +516,8 @@ private:
 inline bool Dial::draw(const vise_draw_api_v1* api, const Telemetry& live, double now)
 {
     api_ = api;
+    destroy_ = api->destroy_canvas;
+    destroy_ctx_ = api->ctx;
     const double elapsed = clamp(now - last_frame_, 0, .1);
     last_frame_ = now;
     const auto is = [&live](uint32_t bit) { return (live.flags & bit) != 0; }; // in the title, right now

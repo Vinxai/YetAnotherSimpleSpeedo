@@ -448,6 +448,7 @@ void stop()
     if (g_has_entry) g_host->unregister_pause_entry(g_host->ctx, g_entry);
     g_has_hud = g_has_tick = g_has_entry = false;
     g_entry_tries = 0;
+    g_dial.release_pictures(); // VISE waits for on_hud() to return before it shuts a plugin down
     if (g_thread) {
         SetEvent(g_stop);
         WaitForSingleObject(g_thread, INFINITE);
@@ -476,7 +477,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     info->abi_major = VISE_ABI_MAJOR;
     info->abi_minor = 10;
     info->name = view("yass");
-    info->version = view("5.1.1");
+    info->version = view("5.1.2");
     info->author = view("Vinxai");
 
     vise_target_image_info_v1 image{};
@@ -500,7 +501,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     add_entry();
     if (!g_has_hud || !g_has_tick)
         host->log(host->ctx, VISE_LOG_WARN, view("[yass] VISE did not let it draw or ask the title: not everything will work"));
-    log("[yass] plugin 5.1.1 started");
+    log("[yass] plugin 5.1.2 started");
     return VISE_OK;
 }
 

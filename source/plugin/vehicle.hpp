@@ -61,6 +61,7 @@ public:
         models_ok_ = m_.code(0x213BD04, "\x83\xb8\xdc\x01\x00\x00\x01") && m_.code(0x213BE1C, "\x8b\x80\xdc\x01\x00\x00\x83\xc0\xf7\x83\xf8\x03") && // IS_THIS_MODEL_A_PLANE, _BOAT
                      m_.code(0xC51659, "\x48\x8b\x40\x20") && m_.code(0xC51662, "\x8b\x48\x5c") &&                                              // GET_ENTITY_MODEL
                      m_.code(0x4E929F6, "\x48\x8b\x05") && m_.code(0x4E92A0D, "\x0f\xaf\x0d");
+        bicycles_ok_ = m_.code(0x213BEBC, "\x83\xb8\xdc\x01\x00\x00\x08\x40\x0f\x94\xc6"); // IS_THIS_MODEL_A_BICYCLE
         models_ = m_.target(0x4E929F6, 3, 7);
         model_size_ = m_.target(0x4E92A0D, 3, 7);
         anchor_ok_ = m_.code(0x4AA8BA3, "\x8a\x80\x18\x01\x00\x00") && m_.code(0x4AA8BB7, "\x8a\x80\xe8\x07\x00\x00"); // IS_BOAT_ANCHORED
@@ -83,6 +84,7 @@ public:
         damage(ride);
         if (!type_known_) type_known_ = find_type();
         ride.kind = kind_;
+        if (bicycle_) ride.gear = -1; // after engines(), which would leave out the revs without a gear
         lights(ride);
         if (kind_ == Kind::Boat) ride.anchored = anchored();
         if (kind_ == Kind::Aircraft) ride.landing_gear = landing_gear();
@@ -101,6 +103,19 @@ public:
         return true;
     }
 
+    // The gear to show, from the start of a gearbox record: -1 unknown, 0 reverse, then 1, 2, 3...
+    // The title counts through its list of ratios. Most vehicles have reverse first in it, but motorcycles and bicycles
+    // have none, so their first gear is number 0. The record says where the forward gears start.
+    static int32_t shown_gear(const uint8_t (&record)[0xFC])
+    {
+        const uint32_t gear = at<uint32_t>(record, 0xD4), gears = at<uint32_t>(record, 0xE4), first = at<uint32_t>(record, 0xF8);
+        if (gears > 16 || gear >= gears || first >= gears) return -1;
+        return gear < first ? 0 : static_cast<int32_t>(gear - first + 1);
+    }
+
+    // Whether a model type is a bicycle, as in the title's IS_THIS_MODEL_A_BICYCLE. Its single gear is not shown.
+    static bool is_bicycle(uint32_t type) { return type == 8; }
+
 private:
     // A table of records for one kind of thing: rows by its number, columns by record type
     struct Table { uint64_t width = 0, rows = 0, columns = 0; };
@@ -109,7 +124,7 @@ private:
     uint64_t player_ = 0, kinds_ = 0;
     Table people_, vehicles_;
     bool wheels_ok_ = false, damage_ok_ = false, lights_ok_ = false, tags_ok_ = false;
-    bool models_ok_ = false, anchor_ok_ = false, landing_ok_ = false;
+    bool models_ok_ = false, bicycles_ok_ = false, anchor_ok_ = false, landing_ok_ = false;
     uint64_t models_ = 0, model_size_ = 0;
 
     uint64_t person_ = 0, seat_ = 0; // the player, and the player's record that knows the vehicle
@@ -118,7 +133,7 @@ private:
     uint64_t body_ = 0, powertrain_ = 0, gearbox_ = 0, axles_ = 0, lamps_ = 0, damage_ = 0, tags_ = 0;
     uint64_t hull_ = 0, hull2_ = 0, undercarriage_ = 0;
     Kind kind_ = Kind::Car;
-    bool type_known_ = false, underglow_known_ = false, has_underglow_ = false;
+    bool bicycle_ = false, type_known_ = false, underglow_known_ = false, has_underglow_ = false;
     float throttle_ = 0;
 
     struct Wheel { uint64_t address; float radius; bool driven; };
@@ -180,7 +195,7 @@ private:
         handle_ = 0;
         body_ = powertrain_ = gearbox_ = axles_ = lamps_ = damage_ = tags_ = hull_ = hull2_ = undercarriage_ = 0;
         kind_ = Kind::Car;
-        type_known_ = underglow_known_ = has_underglow_ = false;
+        bicycle_ = type_known_ = underglow_known_ = has_underglow_ = false;
         wheel_count_ = 0;
         throttle_ = 0;
     }
@@ -263,10 +278,9 @@ private:
 
     void gearbox(Ride& ride)
     {
-        uint8_t g[0xE8];
+        uint8_t g[0xFC];
         if (!record(gearbox_, 0x10, g)) return;
-        const uint32_t gear = at<uint32_t>(g, 0xD4), gears = at<uint32_t>(g, 0xE4);
-        if (gear < gears && gears <= 16) ride.gear = static_cast<int32_t>(gear);
+        ride.gear = shown_gear(g);
     }
 
     // Wheelspin: the tread of a driven wheel on the ground moves clearly faster than the road, while accelerating.
@@ -346,7 +360,7 @@ private:
         return true;
     }
 
-    // The type of the vehicle's model, as the title's IS_THIS_MODEL_A_... functions read it: 1 plane, 5 helicopter, 9 to 11 boat
+    // The type of the vehicle's model, as the title's IS_THIS_MODEL_A_... functions read it: 1 plane, 5 helicopter, 8 bicycle, 9 to 11 boat
     bool find_type()
     {
         uint64_t entry, list, model;
@@ -355,6 +369,7 @@ private:
             !m_.get(list + uint64_t(number & 0x3FFFFF) * size, model) || !m_.get(model + 0x1DC, type))
             return false;
         kind_ = type == 1 || type == 5 ? Kind::Aircraft : type >= 9 && type <= 11 ? Kind::Boat : Kind::Car;
+        bicycle_ = bicycles_ok_ && is_bicycle(type);
         return true;
     }
 

@@ -3,7 +3,7 @@
 A speedometer, drawn by [VISE](https://github.com/letilav0/VISE). It sits at the bottom right, follows what the
 title is doing, and gets out of the way when the title needs the space.
 
-Version 5.1.1, for title build 1.0.2.1 and VISE 0.9.0 or newer. On any other title build it switches itself off.
+Version 5.1.2, for title build 1.0.2.1 and VISE 0.9.0 or newer. On any other title build it switches itself off.
 
 ![YASS while driving](docs/images/driving.png)
 
@@ -22,7 +22,7 @@ Version 5.1.1, for title build 1.0.2.1 and VISE 0.9.0 or newer. On any other tit
 |---|---|
 | Speed | in KPH or MPH; in aircraft and boats in knots, if you like |
 | Rev bar | the engine's real revs. At the white mark the bar and the gear turn red: time to shift. In boats and planes it shows engine power, without a shift mark. Helicopters always run at the same revs, so it stays empty |
-| Gear | the gear you are in, R is reverse. Boats only show R, aircraft nothing |
+| Gear | the gear you are in, R is reverse. Boats only show R, aircraft and bicycles nothing |
 | Right bar | fuel: yellow at 25%, red at 15% |
 | Right bar, electric vehicles | battery charge, with a battery as its symbol instead of a pump. Recognised by itself when you get in |
 | Left bar | nitrous, only in cars that have it. The symbol turns blue while it is in use |
@@ -99,7 +99,8 @@ If you prefer, it can hide for messages and prompts instead of moving, or do not
    merge them, and replace the file if it asks.
 4. Start the title, get into a vehicle, and press **End** for the settings.
 
-**Update:** the same again. Your settings are kept, they are in `plugins\yass.ini`.
+**Update:** the same again. Your settings are kept, they are in `plugins\yass.ini`. That is also so when VISE reloads YASS while the
+title runs (**Reload Eligible Plugins**, or `enable_plugin_watch`).
 
 **From version 4 or older:** also delete `scripts\yass.luau` and `scripts\lib\yass_art_*.luau`. They are not used any more.
 
@@ -143,7 +144,7 @@ If the HUD placement setting puts the minimap at the edge of the screen, Auto mo
 
 `vise.log` in the title folder has lines starting with `[yass]`:
 
-- `plugin 5.1.1 started`: the plugin is loaded. If it is missing, `yass.asi` is not in `plugins\`.
+- `plugin 5.1.2 started`: the plugin is loaded. If it is missing, `yass.asi` is not in `plugins\`.
 - `needs VISE 0.9.0 or newer`: update VISE.
 - `pause menu entry ready`: YASS is in the pause menu. `no pause menu entry`: VISE had no room for it (before VISE 0.9.8: four entries for all mods together) or
   could not add it. End still opens the menu.

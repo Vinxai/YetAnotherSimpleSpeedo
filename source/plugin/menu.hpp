@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <iterator>
+#include <string>
 #include "colour.hpp"
 #include "gamefont.hpp"
 #include "pad.hpp"
@@ -33,7 +34,7 @@ inline Option g_options[OptionCount] = {
     {L"knots", nullptr, "Aircraft and Boats", {"The speed unit in planes, helicopters and boats:", "knots, or the same as in cars."}, {"Same", "Knots"}, 1, 1},
     {L"dial_size", nullptr, "Size", {"1.0x is made for a 1440p screen. The same size on others:", "0.75x at 1080p, 1.5x at 4K."}, {"0.75x", "1.0x", "1.25x", "1.5x", "1.75x", "2.0x"}, 1, 1},
     {L"style", nullptr, "Style", {"Rounded has round ends and the thin light outline of the", "title's map. Square looks more like the compass."}, {"Rounded", "Square"}, 0, 0},
-    {L"gear", "GAUGES", "Gear", {"The gear you are in, below the speed.", "R is reverse. Boats only show R, aircraft nothing."}, {}, 1, 1},
+    {L"gear", "GAUGES", "Gear", {"The gear you are in, below the speed. R is reverse.", "Boats only show R, aircraft and bicycles nothing."}, {}, 1, 1},
     {L"fuel", nullptr, "Fuel Gauge", {"The bar on the right of the dial: fuel, or battery charge in", "electric vehicles. It turns red when nearly empty."}, {}, 1, 1},
     {L"nitrous", nullptr, "Nitrous Gauge", {"The bar on the left of the dial. It only shows in", "cars that have nitrous."}, {}, 1, 1},
     {L"slip_lamp", "LAMPS", "Wheel Slip Lamp", {"Yellow while the driven wheels spin faster than", "the road."}, {}, 1, 1},
@@ -62,18 +63,43 @@ inline int value_count(const Option& option)
 
 inline wchar_t g_ini[MAX_PATH];
 
+// The settings file for a plugin loaded from `path`: the same name with .ini. Empty if there is none, or it is too long for Windows.
+// When VISE can reload plugins it loads a copy, .vise-hot\<name>.<number>.<process id>.asi. The settings stay with the original,
+// in the folder above.
+inline std::wstring settings_file(std::wstring path)
+{
+    const size_t dot = path.rfind(L'.');
+    if (dot == std::wstring::npos) return {};
+    path.resize(dot);
+    static constexpr wchar_t kCopies[] = L".vise-hot";
+    constexpr size_t kLength = std::size(kCopies) - 1;
+    const size_t name = path.find_last_of(L"\\/") + 1; // 0 if there is no folder
+    if (name > kLength + 1 && wcschr(L"\\/", path[name - kLength - 2]) && !_wcsnicmp(path.c_str() + name - kLength - 1, kCopies, kLength)) {
+        size_t end = path.size();
+        int numbers = 0;
+        for (; numbers < 2; ++numbers) {
+            size_t digit = end;
+            while (digit > name && path[digit - 1] >= L'0' && path[digit - 1] <= L'9') --digit;
+            if (digit == end || digit < name + 2 || path[digit - 1] != L'.') break;
+            end = digit - 1;
+        }
+        if (numbers == 2) path = path.substr(0, name - kLength - 1) + path.substr(name, end - name);
+    }
+    path += L".ini";
+    return path.size() < MAX_PATH ? path : std::wstring();
+}
+
 inline void load_settings()
 {
     HMODULE self = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        reinterpret_cast<const wchar_t*>(&g_options), &self);
-    const DWORD length = GetModuleFileNameW(self, g_ini, MAX_PATH);
-    wchar_t* dot = length && length < MAX_PATH ? wcsrchr(g_ini, L'.') : nullptr;
-    if (!dot || dot + 5 > g_ini + MAX_PATH) {
-        g_ini[0] = 0; // no path: the settings last until the title closes
-        return;
-    }
-    wcscpy_s(dot, 5, L".ini");
+    std::wstring path(32768, L'\0'); // the path of a copy can be longer than MAX_PATH when that of the original is not
+    const DWORD length = GetModuleFileNameW(self, path.data(), static_cast<DWORD>(path.size()));
+    path.resize(length < path.size() ? length : 0);
+    path = settings_file(path);
+    wcscpy_s(g_ini, path.c_str());
+    if (path.empty()) return; // the settings last until the title closes
     for (Option& option : g_options) {
         const int value = static_cast<int>(GetPrivateProfileIntW(L"speedo", option.key, option.fallback, g_ini));
         option.value = value >= 0 && value < value_count(option) ? value : option.fallback;
