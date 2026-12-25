@@ -33,6 +33,11 @@ struct Ride {
     bool has_underglow = false, underglow = false;
 };
 
+// Where the title says "Engine damaged" (yellow) and "Critical engine damage" (red), asked as the title asks it: with the
+// health, and below the limit. A gas station repairs to a health of exactly .7, which is fine.
+inline bool engine_warns(float damage) { const float health = 1 - damage; return health < .7f; }
+inline bool engine_critical(float damage) { const float health = 1 - damage; return health < .2f; }
+
 class VehicleReader {
 public:
     explicit VehicleReader(const Memory& memory) : m_(memory) {}

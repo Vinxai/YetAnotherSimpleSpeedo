@@ -11,10 +11,6 @@
 
 namespace {
 
-// Engine damage, 0 to 1, where the title says "Engine damaged" (yellow) and "Critical engine damage" (red).
-// Measured from the title's own gauge over the map
-constexpr float kEngineWarn = .30f, kEngineBad = .80f;
-
 HANDLE g_thread = nullptr, g_stop = nullptr;
 uint64_t g_base = 0;
 const vise_host_api_v1* g_host = nullptr;
@@ -154,8 +150,8 @@ DWORD WINAPI worker(void*)
         set(s.paused, flag::Paused);
         set(s.popups_valid, flag::PopupsKnown);
         set(slip_lit, flag::SlipLit);
-        set(s.engine_damage >= kEngineWarn, flag::EngineWarn);
-        set(s.engine_damage >= kEngineBad, flag::EngineBad);
+        set(speedo::engine_warns(s.engine_damage), flag::EngineWarn);
+        set(speedo::engine_critical(s.engine_damage), flag::EngineBad);
         set(s.nitrous_active, flag::NitrousOn);
         set(hud_hidden, flag::HudHidden);
         set(reader.card_stacked(), flag::CardShown);
@@ -477,7 +473,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     info->abi_major = VISE_ABI_MAJOR;
     info->abi_minor = 10;
     info->name = view("yass");
-    info->version = view("5.1.2");
+    info->version = view("5.1.3");
     info->author = view("Vinxai");
 
     vise_target_image_info_v1 image{};
@@ -501,7 +497,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     add_entry();
     if (!g_has_hud || !g_has_tick)
         host->log(host->ctx, VISE_LOG_WARN, view("[yass] VISE did not let it draw or ask the title: not everything will work"));
-    log("[yass] plugin 5.1.2 started");
+    log("[yass] plugin 5.1.3 started");
     return VISE_OK;
 }
 
