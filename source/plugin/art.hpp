@@ -1,4 +1,4 @@
-// The digits and symbols inside yass.asi: build\art.bin, made by source\artwork\MakeAssets.cs. Its layout is described there.
+// The digits and symbols inside yass.asi: art.bin, made by source\artwork\MakeAssets.cs. Its layout is described there.
 #pragma once
 #define NOMINMAX
 #include <windows.h>

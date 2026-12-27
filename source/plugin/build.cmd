@@ -1,5 +1,5 @@
 @echo off
-rem Builds compiled\plugins\yass.asi. Started by build.ps1, which makes build\art.bin first. Needs Visual Studio or its Build Tools, with C++.
+rem Builds compiled\plugins\yass.asi. Started by build.ps1. Needs Visual Studio or its Build Tools, with C++.
 set "vs="
 for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "vs=%%i"
 if not defined vs echo Visual Studio with C++ was not found. & exit /b 1

@@ -3,7 +3,7 @@
 A speedometer, drawn by [VISE](https://github.com/letilav0/VISE). It sits at the bottom right, follows what the
 title is doing, and gets out of the way when the title needs the space.
 
-Version 5.1.3, for title build 1.0.2.1 and VISE 0.9.0 or newer. On any other title build it switches itself off.
+Version 5.1.4, for title build 1.0.2.1 and VISE 0.9.0 or newer. On any other title build it switches itself off.
 
 ![YASS while driving](docs/images/driving.png)
 
@@ -144,7 +144,7 @@ If the HUD placement setting puts the minimap at the edge of the screen, Auto mo
 
 `vise.log` in the title folder has lines starting with `[yass]`:
 
-- `plugin 5.1.3 started`: the plugin is loaded. If it is missing, `yass.asi` is not in `plugins\`.
+- `plugin 5.1.4 started`: the plugin is loaded. If it is missing, `yass.asi` is not in `plugins\`.
 - `needs VISE 0.9.0 or newer`: update VISE.
 - `pause menu entry ready`: YASS is in the pause menu. `no pause menu entry`: VISE had no room for it (before VISE 0.9.8: four entries for all mods together) or
   could not add it. End still opens the menu.
@@ -181,6 +181,8 @@ This makes `compiled\plugins\yass.asi`, and `release\YASS-....zip` with it.
 | `source\plugin\hdr.hpp` | Finds out about HDR and its brightness |
 | `source\plugin\colour.hpp` | Turns colours into what the final frame needs, in SDR and HDR |
 | `source\plugin\art.hpp`, `source\artwork\MakeAssets.cs` | The digits and symbols: read and draw them |
+| `source\artwork\art.bin` | The finished digits and symbols, which become part of `yass.asi` |
+| `source\artwork\letters.py` | Draws the digits and letters in art.bin, from the font next to it. Needs Python and Pillow |
 | `source\plugin\vise.h` | VISE's plugin interface |
 
 While the menu is open the plugin asks the title, through VISE, to ignore the arrow keys, the D-pad and B / Circle.
@@ -189,3 +191,4 @@ While the menu is open the plugin asks the title, through VISE, to ignore the ar
 
 YASS is under the MIT licence: `LICENSE`. It is a project of its own and needs nothing else besides VISE.
 `source\plugin\vise.h` is VISE's, also under the MIT licence: `licenses\VISE.txt`.
+The digits and letters are drawn with [DINish](https://github.com/playbeing/dinish) Condensed Bold, under the SIL Open Font License: `licenses\DINISH.txt`.

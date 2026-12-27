@@ -1,2 +1,2 @@
 // The digits and symbols, see art.hpp
-ART 10 "build\\art.bin"
+ART 10 "source\\artwork\\art.bin"

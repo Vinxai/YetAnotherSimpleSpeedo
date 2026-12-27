@@ -2,3 +2,5 @@
 *.cmd text eol=crlf
 *.asi binary
 *.png binary
+*.bin binary
+*.ttf binary

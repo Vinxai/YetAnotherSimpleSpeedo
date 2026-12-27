@@ -1,4 +1,4 @@
-// Draws the speedo's symbols and digits at twice the size, shrinks them and packs them into build\art.bin, which becomes part of
+// Draws the speedo's symbols and digits at twice the size, shrinks them and packs them into art.bin, which becomes part of
 // yass.asi (art.hpp reads it). The plugin tints them. The disc and the bars are computed by the plugin itself.
 // Layout, little endian: for each digit 3 floats (where its ink starts and ends, how far the next digit is, in units). Then for
 // each size: pixels per unit times 10, the symbols, the digits. A sheet: width, height, columns, rows, number of bytes, bytes.
@@ -19,7 +19,7 @@ using System.IO;
 
 internal static class MakeAssets
 {
-    const string Letters = "Bahnschrift SemiBold Condensed";
+    const string Letters = "DINish Condensed"; // DINishCondensed-Bold.ttf, to be installed first. letters.py then draws the final letters
 
     // Text with its middle at (x, y). Heights are taken from a zero, so every number stands on the same line.
     static void Text(Graphics graphics, string text, float size, Color colour, float x, float y)
