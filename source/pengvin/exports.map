@@ -1,0 +1,2 @@
+/* The only thing PengVIn looks for. VISE gets its two functions handed over, see mod_entry.hpp */
+{ global: pengvin_mod_entry; local: *; };

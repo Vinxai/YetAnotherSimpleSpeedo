@@ -1,0 +1,8 @@
+name = "YASS"
+version = "5.1.4-pengvin.1"
+author = "Vinxai"
+description = "Speedometer with gear, fuel, nitrous and lamps, in the style of the title's own HUD."
+library = "libyass.so"
+requires = ["vise"]
+enabled = false
+abi = "1.6"
