@@ -1,5 +1,5 @@
 name = "YASS"
-version = "5.1.4-pengvin.1"
+version = "5.1.4-pengvin.2"
 author = "Vinxai"
 description = "Speedometer with gear, fuel, nitrous and lamps, in the style of the title's own HUD."
 library = "libyass.so"

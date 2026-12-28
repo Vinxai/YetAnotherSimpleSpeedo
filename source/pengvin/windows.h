@@ -27,9 +27,11 @@ namespace port {
 inline const pengvin_host_api_t* host = nullptr; // set by the entry point, see mod_entry.hpp
 inline pengvin_utf8_t utf8(const char* text) { return {reinterpret_cast<const uint8_t*>(text), strlen(text)}; }
 
-// Reads this process's memory. A wrong address fails instead of crashing the title
+// Reads this process's memory. A wrong address fails instead of crashing the title.
+// Through PengVIn: process_vm_readv refuses the graphics driver's mappings, and the title's memory can be one.
 inline bool read(uint64_t address, void* out, size_t size)
 {
+    if (host && host->memory.read) return host->memory.read(static_cast<uintptr_t>(address), static_cast<uint8_t*>(out), size);
     iovec to{out, size}, from{reinterpret_cast<void*>(address), size};
     return process_vm_readv(getpid(), &to, 1, &from, 1, 0) == static_cast<ssize_t>(size);
 }

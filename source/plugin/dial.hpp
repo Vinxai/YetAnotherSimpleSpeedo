@@ -46,11 +46,11 @@ public:
     // `now` in seconds. Returns whether the dial is on screen.
     bool draw(const vise_draw_api_v1* api, const Telemetry& live, double now);
 
-    // Gives the pictures back to VISE, which does not do it by itself when it reloads a plugin, and has only 16 for all of them.
-    // For the shutdown, when draw() is not called any more.
-    void release_pictures()
+    // For the shutdown, when draw() is not called any more. The pictures are not given back: that is only allowed in draw(),
+    // and PengVIn frees them itself when it closes VISE. After a new start they are made again.
+    void forget_pictures()
     {
-        for (Canvas* canvas : pictures()) release(*canvas);
+        for (Canvas* canvas : pictures()) *canvas = {};
         built_for_ = {-1., false, false, 0.};
         built_ = 0;
     }
@@ -131,7 +131,7 @@ private:
 
     void release(Canvas& canvas) const
     {
-        if (canvas.id) destroy_(destroy_ctx_, canvas.id);
+        if (canvas.id) api_->destroy_canvas(api_->ctx, canvas.id);
         canvas = {};
     }
 
@@ -565,8 +565,6 @@ private:
     }
 
     const vise_draw_api_v1* api_ = nullptr; // only valid in draw()
-    decltype(vise_draw_api_v1::destroy_canvas) destroy_ = nullptr; // kept from it, for release_pictures()
-    void* destroy_ctx_ = nullptr;
     const Art* art_ = nullptr;
     Sheet symbol_sheet_{}, digit_sheet_{};
     double scale_ = 2.4, white_ = 203;
@@ -594,8 +592,6 @@ private:
 inline bool Dial::draw(const vise_draw_api_v1* api, const Telemetry& live, double now)
 {
     api_ = api;
-    destroy_ = api->destroy_canvas;
-    destroy_ctx_ = api->ctx;
     const double elapsed = clamp(now - last_frame_, 0, .1);
     last_frame_ = now;
     const auto is = [&live](uint32_t bit) { return (live.flags & bit) != 0; }; // in the title, right now

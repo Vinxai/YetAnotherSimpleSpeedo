@@ -3,7 +3,7 @@
 A speedometer, drawn by [VISE](https://github.com/letilav0/VISE). It sits at the bottom right, follows what the
 title is doing, and gets out of the way when the title needs the space.
 
-Version 5.1.4-pengvin.1, for PengVIn on Linux, with its VISE mod, and title build 1.0.2.1. On any other title build it switches itself off.
+Version 5.1.4-pengvin.2, for PengVIn on Linux, with its VISE mod, and title build 1.0.2.1. On any other title build it switches itself off.
 On Windows, use the version on the [main branch](https://github.com/Vinxai/YetAnotherSimpleSpeedo).
 
 The pictures are from the Windows version, some with an older font for the digits.
@@ -130,8 +130,9 @@ They are in the title's own menu: **Pause**, **Settings**, **PengVIn**, **Mods**
 
 VISE's log, `.pengvin/logs/vise.log` in the mods folder, has lines starting with `[yass]`:
 
-- `plugin 5.1.4-pengvin.1 started`: YASS is loaded. If it is missing, look whether VISE and YASS are both switched on in the Mods tab.
-- `HUD placement`, `interface layout`: what Position = Auto goes by.
+- `plugin 5.1.4-pengvin.2 started`: YASS is loaded. If it is missing, look whether VISE and YASS are both switched on in the Mods tab.
+- `no dial yet, still trying`: YASS cannot read a part of the title. Please report the whole line, with your graphics card and driver.
+- `HUD placement`, `interface layout`: what Position = Auto goes by. `only assumed` means that YASS could not find or understand PengVIn's setting: please report the line, and choose Centered or Screen Edge yourself until it is fixed.
 - `the title's units: metric`: what Units = Auto goes by.
 - `not title build 1.0.2.1`: the title was updated, and YASS stays off until it is updated too.
 

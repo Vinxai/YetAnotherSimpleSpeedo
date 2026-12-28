@@ -36,6 +36,8 @@ public:
         return true;
     }
 
+    const std::string& missing() const { return vehicle_.missing(); } // after a bind() that failed: why
+
     Sample sample()
     {
         Sample s;

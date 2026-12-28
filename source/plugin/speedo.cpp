@@ -9,6 +9,7 @@
 #include "reader.hpp"
 #include "mod_entry.hpp"
 #include <dlfcn.h>
+#include <exception>
 
 PENGVIN_VISE_MOD("yass", speedo::add_settings)
 
@@ -26,7 +27,25 @@ speedo::Dial g_dial;               // only on the render thread
 
 vise_str_view_t view(const char* text) { return {text, strlen(text)}; }
 
-void log(const char* text) { g_host->log(g_host->ctx, VISE_LOG_INFO, view(text)); }
+void log(const char* text, vise_log_level_t level = VISE_LOG_INFO) { g_host->log(g_host->ctx, level, view(text)); }
+
+// Everything VISE or the system calls goes through this: an exception that leaves the library ends the title.
+// The first one of each place is logged. False if there was one.
+template <class F> bool guarded(const char* where, F&& run)
+{
+    static std::atomic<bool> told{false};
+    char line[200];
+    try {
+        run();
+        return true;
+    } catch (const std::exception& e) {
+        snprintf(line, sizeof(line), "[yass] error in %s: %s", where, e.what());
+    } catch (...) {
+        snprintf(line, sizeof(line), "[yass] error in %s", where);
+    }
+    if (g_host && !told.exchange(true)) log(line, VISE_LOG_ERROR);
+    return false;
+}
 
 double seconds()
 {
@@ -68,7 +87,27 @@ struct Trip {
     }
 };
 
-DWORD WINAPI worker(void*)
+// Until the title's code is what it should be. Says once if that takes long, and once if it works later. False = shut down
+bool wait_for_title(speedo::Reader& reader)
+{
+    constexpr int kPatience = 10; // seconds
+    int waited = 0;
+    for (; !reader.bind(); ++waited) {
+        if (waited == kPatience) {
+            std::string line = "[yass] no dial yet, still trying. Not found in the title: ";
+            log((line += reader.missing()).c_str(), VISE_LOG_WARN);
+        }
+        if (WaitForSingleObject(g_stop, 1000) != WAIT_TIMEOUT) return false;
+    }
+    if (waited > kPatience) {
+        char line[80];
+        sprintf_s(line, "[yass] found everything in the title after %d seconds", waited);
+        log(line);
+    }
+    return true;
+}
+
+void work()
 {
     speedo::Reader reader(GetCurrentProcess(), g_base);
     Lamp slip;
@@ -77,8 +116,8 @@ DWORD WINAPI worker(void*)
     uint32_t vehicle = 0, popups_shown = 0;
     ULONGLONG next_check = 0;
     speedo::MapPlacement placement;
-    while (!reader.bind())
-        if (WaitForSingleObject(g_stop, 1000) != WAIT_TIMEOUT) return 0;
+    std::string placement_told;
+    if (!wait_for_title(reader)) return;
     while (WaitForSingleObject(g_stop, 10) == WAIT_TIMEOUT) {
         const speedo::Sample s = reader.sample();
         const ULONGLONG now = GetTickCount64();
@@ -95,10 +134,10 @@ DWORD WINAPI worker(void*)
                 sprintf_s(line, "[yass] interface layout: %.0f x %.0f, HUD scale %.2f", reader.layout_width(), reader.layout_height(), reader.hud_scale());
                 log(line);
             }
-            const bool edge = placement.at_edge();
-            if (edge != speedo::g_map_at_edge) {
-                speedo::g_map_at_edge = edge;
-                log(edge ? "[yass] HUD placement: screen edges" : "[yass] HUD placement: centered");
+            speedo::g_map_at_edge = placement.at_edge();
+            if (placement.note() != placement_told) {
+                placement_told = placement.note();
+                log(("[yass] HUD placement: " + placement_told).c_str(), placement.assumed() ? VISE_LOG_WARN : VISE_LOG_INFO);
             }
         }
         if (!s.paused && speedo::g_show_popup.exchange(false)) preview_until = now + 2000;
@@ -162,7 +201,15 @@ DWORD WINAPI worker(void*)
         g_live = next;
         ReleaseSRWLockExclusive(&g_lock);
     }
-    return 0;
+}
+
+DWORD WINAPI worker(void*)
+{
+    if (guarded("the reading thread", [] { work(); })) return 0;
+    AcquireSRWLockExclusive(&g_lock);
+    g_live = {}; // no dial, rather than one that stands still
+    ReleaseSRWLockExclusive(&g_lock);
+    return 1;
 }
 
 // Something VISE knows but does not have in its plugin interface. This is the table it gives its own Luau plugin.
@@ -241,10 +288,10 @@ void look_at_screen()
 
 void VISE_CALL on_tick(void*, double)
 {
-    look_at_screen();
+    guarded("the script tick", [] { look_at_screen(); });
 }
 
-void VISE_CALL on_hud(void*, const vise_draw_api_v1* draw)
+void draw_dial(const vise_draw_api_v1* draw)
 {
     if (!draw || draw->size < offsetof(vise_draw_api_v1, destroy_canvas) + sizeof(draw->destroy_canvas)) return;
     AcquireSRWLockShared(&g_lock);
@@ -265,12 +312,17 @@ void VISE_CALL on_hud(void*, const vise_draw_api_v1* draw)
     }
 }
 
+void VISE_CALL on_hud(void*, const vise_draw_api_v1* draw)
+{
+    guarded("drawing", [draw] { draw_dial(draw); });
+}
+
 void stop()
 {
     if (g_has_hud) g_host->unregister_hud(g_host->ctx, g_hud);
     if (g_has_tick) g_host->unregister_tick(g_host->ctx, g_tick);
     g_has_hud = g_has_tick = false;
-    g_dial.release_pictures(); // VISE waits for on_hud() to return before it shuts a plugin down
+    g_dial.forget_pictures(); // VISE waits for on_hud() to return before it shuts a plugin down
     if (g_thread) {
         SetEvent(g_stop);
         WaitForSingleObject(g_thread, INFINITE);
@@ -281,10 +333,7 @@ void stop()
     g_live = {};
 }
 
-
-} // namespace
-
-VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
+vise_status_t start(const vise_host_api_v1* host, vise_plugin_info_v1* info)
 {
     if (!host || !info || host->abi_major != VISE_ABI_MAJOR ||
         host->size < offsetof(vise_host_api_v1, unregister_hud) + sizeof(host->unregister_hud))
@@ -298,7 +347,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     info->abi_major = VISE_ABI_MAJOR;
     info->abi_minor = 10;
     info->name = view("yass");
-    info->version = view("5.1.4-pengvin.1");
+    info->version = view("5.1.4-pengvin.2");
     info->author = view("Vinxai");
 
     vise_target_image_info_v1 image{};
@@ -319,11 +368,23 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     g_has_tick = host->register_tick(host->ctx, on_tick, nullptr, &g_tick) == VISE_OK;
     if (!g_has_hud || !g_has_tick)
         host->log(host->ctx, VISE_LOG_WARN, view("[yass] VISE did not let it draw or ask the title: not everything will work"));
-    log("[yass] plugin 5.1.4-pengvin.1 started");
+    log("[yass] plugin 5.1.4-pengvin.2 started");
     return VISE_OK;
+}
+
+} // namespace
+
+VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
+{
+    vise_status_t status = VISE_ERR_INTERNAL;
+    if (!guarded("the start", [&] { status = start(host, info); })) {
+        guarded("the start", [] { stop(); });
+        return VISE_ERR_INTERNAL;
+    }
+    return status;
 }
 
 VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1*)
 {
-    stop();
+    guarded("the shutdown", [] { stop(); });
 }

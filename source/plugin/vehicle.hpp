@@ -8,6 +8,7 @@
 #include "memory.hpp"
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 namespace speedo {
 
@@ -44,6 +45,7 @@ public:
 
     bool bind()
     {
+        missing_.clear();
         player_ = m_.code(0x517294B, "\x48\x8b\x0d") ? m_.target(0x517294B, 3, 7) : 0;  // PLAYER_PED_ID
         const bool seat = m_.code(0x4E589B0, "\x8b\x41\x10\xa8\x20") &&                    // GET_VEHICLE_PED_IS_USING
                           m_.code(0x4E589B7, "\xa9\x00\x08\x00\x00") &&
@@ -71,8 +73,17 @@ public:
         model_size_ = m_.target(0x4E92A0D, 3, 7);
         anchor_ok_ = m_.code(0x4AA8BA3, "\x8a\x80\x18\x01\x00\x00") && m_.code(0x4AA8BB7, "\x8a\x80\xe8\x07\x00\x00"); // IS_BOAT_ANCHORED
         landing_ok_ = m_.code(0x4AB16B9, "\x8b\x48\x14\x8b\x50\x40") && m_.code(0x1841496, "\x83\xc2\xfb\x83\xfa\x08");  // GET_LANDING_GEAR_STATE
-        return player_ && kinds_ && seat && engines && gears && table(0x4DD7554, people_) && table(0x515D924, vehicles_);
+        need(player_, "player", 0x517294B);
+        need(kinds_, "kinds", 0x50BB785);
+        need(seat, "seat", 0x4E589B0);
+        need(engines, "engines", 0x506CD03);
+        need(gears, "gears", 0x4AAEC44);
+        need(table(0x4DD7554, people_), "people", 0x4DD7554);
+        need(table(0x515D924, vehicles_), "vehicles", 0x515D924);
+        return missing_.empty();
     }
+    // For the log: what the last bind() did not find, and whether it is unreadable or only different. Empty if it found everything
+    const std::string& missing() const { return missing_; }
 
     Ride read()
     {
@@ -148,6 +159,16 @@ private:
     uint64_t light_groups_ = 0, light_names_ = 0, tag_list_ = 0;
     uint32_t light_bits_[5] = {64, 64, 64, 64, 64}; // 64 = not known yet
     uint32_t electric_tag_ = UINT32_MAX;        // its number, UINT32_MAX = not known yet
+
+    std::string missing_;
+    void need(bool found, const char* part, uint32_t rva)
+    {
+        if (found) return;
+        char byte;
+        if (!missing_.empty()) missing_ += ", ";
+        missing_ += part;
+        missing_ += m_.get(m_.base() + rva, byte) ? " (different)" : " (unreadable)";
+    }
 
     // The title's lookups all look alike: imul with the width, mov of the rows, then, 8 bytes past the column number
     // and a comparison, mov of the columns

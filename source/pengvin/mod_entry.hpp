@@ -42,5 +42,9 @@ inline bool start(const char* name, void (*add_settings)(), const pengvin_host_a
 #define PENGVIN_VISE_MOD(name, add_settings)                                                                              \
     extern "C" VISE_PLUGIN_EXPORT bool pengvin_mod_entry(const pengvin_host_api_t* host, pengvin_mod_callbacks_t* callbacks) \
     {                                                                                                                      \
-        return port::start(name, add_settings, host, callbacks);                                                           \
+        try {                                                                                                              \
+            return port::start(name, add_settings, host, callbacks);                                                       \
+        } catch (...) { /* PengVIn cannot take an exception */                                                             \
+            return false;                                                                                                  \
+        }                                                                                                                  \
     }
