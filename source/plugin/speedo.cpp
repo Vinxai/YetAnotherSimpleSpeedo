@@ -80,6 +80,7 @@ DWORD WINAPI worker(void*)
     speedo::Reader reader(GetCurrentProcess(), g_base);
     speedo::Keys keys;
     speedo::Pads pads;
+    bool told_native_hid = false;
     Lamp slip;
     Trip trip;
     ULONGLONG preview_until = 0;
@@ -122,7 +123,13 @@ DWORD WINAPI worker(void*)
         }
         g_paused = s.paused;
         const bool page = speedo::g_page || speedo::g_page_asked;
-        const uint32_t held = keys.wants_pad() ? pads.read(page) : speedo::pad::NotRead; // while driving the stick steers
+        uint32_t held = speedo::pad::NotRead;
+        if (keys.wants_pad()) held = pads.read(page); // while driving the stick steers
+        else pads.idle(); // close the native HID handle when leaving the menu
+        if ((held & speedo::pad::NativeHid) && !told_native_hid) {
+            told_native_hid = true;
+            log("[yass] native PlayStation HID menu input");
+        }
         if (keys.poll(s.paused, page ? vise_menu_open() : g_vise_menu.load(), held) == speedo::Popup) preview_until = now + 2000; // show what it does
         if (keys.page_left) leave_page(s.paused);
         if (s.handle != vehicle) {
