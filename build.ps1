@@ -14,7 +14,7 @@ $pack = "$here\build\pack"
 if (Test-Path $pack) { Remove-Item $pack -Recurse }
 New-Item -ItemType Directory "$pack\plugins" | Out-Null
 Copy-Item "$here\compiled\plugins\yass.asi" "$pack\plugins"
-@('YASS', '', (Get-Content -Raw "$here\LICENSE"), 'VISE, whose plugin interface YASS uses', '', (Get-Content -Raw "$here\licenses\VISE.txt"),
+@('YASS', '', (Get-Content -Raw "$here\LICENSE"), 'VISE, whose plugin interface and Sony pad report layouts YASS uses', '', (Get-Content -Raw "$here\licenses\VISE.txt"),
   'DINish, the font of the digits and letters', '', (Get-Content -Raw "$here\licenses\DINISH.txt")) | Set-Content "$pack\YASS licences.txt" -Encoding UTF8
 Compress-Archive "$pack\*" $zip -Force
 Write-Host "Built compiled\plugins\yass.asi and release\YASS-$version.zip."

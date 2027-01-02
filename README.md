@@ -116,6 +116,8 @@ It is also in the title's **pause menu**: **VISE Plugins**, then **YASS**. Befor
 Opened from there, the menu is in the middle of the screen.
 Closing the menu takes you back to where you opened it.
 
+If the runner does not expose live PlayStation input through SDL3 or XInput, YASS also reads native DualShock 4 and DualSense HID input (USB or Bluetooth). This fallback uses a shared, read-only controller handle while the menu is open; it does not send any output or change your controller configuration. Set `VISE_HID_PAD=0` to disable the native HID fallback.
+
 | | Keyboard | Controller |
 |---|---|---|
 | Pick a row | Up, Down | D-pad; in the pause menu also the left stick |
@@ -146,6 +148,7 @@ If the HUD placement setting puts the minimap at the edge of the screen, Auto mo
 
 - `plugin 5.1.4 started`: the plugin is loaded. If it is missing, `yass.asi` is not in `plugins\`.
 - `needs VISE 0.9.0 or newer`: update VISE.
+- `native PlayStation HID menu input`: settings are receiving navigation through the native HID fallback.
 - `pause menu entry ready`: YASS is in the pause menu. `no pause menu entry`: VISE had no room for it (before VISE 0.9.8: four entries for all mods together) or
   could not add it. End still opens the menu.
 - `waiting for yass.asi`: an old `scripts\yass.luau` is still there. Delete it.
@@ -177,6 +180,7 @@ This makes `compiled\plugins\yass.asi`, and `release\YASS-....zip` with it.
 | `source\plugin\menu.hpp` | The settings and their menu |
 | `source\plugin\gamefont.hpp` | The title's own font for the menu, from VISE |
 | `source\plugin\pad.hpp` | Reads the controller for the menu |
+| `source\plugin\sony_hid.hpp`, `sony_report.hpp` | Read-only native Sony input fallback and input-report decoder |
 | `source\plugin\reader.hpp`, `vehicle.hpp`, `memory.hpp` | Read the title's screen and the vehicle |
 | `source\plugin\hdr.hpp` | Finds out about HDR and its brightness |
 | `source\plugin\colour.hpp` | Turns colours into what the final frame needs, in SDR and HDR |
@@ -190,5 +194,5 @@ While the menu is open the plugin asks the title, through VISE, to ignore the ar
 ## Licence and credits
 
 YASS is under the MIT licence: `LICENSE`. It is a project of its own and needs nothing else besides VISE.
-`source\plugin\vise.h` is VISE's, also under the MIT licence: `licenses\VISE.txt`.
+`source\plugin\vise.h` is VISE's, also under the MIT licence: `licenses\VISE.txt`. The Sony HID input report layouts also follow VISE's MIT-licensed Sony pad reader.
 The digits and letters are drawn with [DINish](https://github.com/playbeing/dinish) Condensed Bold, under the SIL Open Font License: `licenses\DINISH.txt`.
