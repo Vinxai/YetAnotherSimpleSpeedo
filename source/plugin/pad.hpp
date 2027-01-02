@@ -1,26 +1,46 @@
 // Controllers, for the menu. While the title is paused VISE's script tick stands still, so the title cannot be asked what is pressed.
-// Read here instead, without opening anything: the controllers the title has open through SDL3 (PlayStation ones are only seen
-// there), and XInput. Only read while the menu is open.
+// Read the controllers the title has open through SDL3, XInput, or the native Sony HID
+// fallback where neither supplies navigation. Only read while the menu is open.
 #pragma once
 #define NOMINMAX
 #include <windows.h>
 #include <cstdint>
 #include <cstring>
+#include "sony_hid.hpp"
 
 namespace speedo {
 
 namespace pad {
 enum : uint32_t { Up = 1, Down = 2, Left = 4, Right = 8, Accept = 16, Back = 32, PlayStation = 64, // which kind is used
                 NotRead = 128,
-                FromKeys = 256 }; // VISE's keyboard plugin, which shows up as a controller
+                FromKeys = 256, // VISE's keyboard plugin, which shows up as a controller
+                NativeHid = 512 }; // read-only native Sony fallback
 }
 
 class Pads {
 public:
     // What is held on any controller. `stick`: the left stick counts as the D-pad
-    uint32_t read(bool stick) { return sdl(stick) | xinput(stick); }
+    uint32_t read(bool stick) {
+        const uint32_t primary = sdl(stick) | xinput(stick);
+        sony::State state{};
+        if (!hid_.read(state)) { gate_.reset(); return primary; }
+        const uint32_t held = from_stick(state.lx, state.ly, stick) | buttons_from_xinput(state.buttons);
+        // Prefer live primary navigation; avoid a second press from the same
+        // physical controller if a runner also exposes it through XInput.
+        if (primary & (pad::Up | pad::Down | pad::Left | pad::Right | pad::Accept | pad::Back)) {
+            gate_.reset();
+            return primary;
+        }
+        const uint32_t fallback = gate_.filter(held);
+        return primary | (fallback ? fallback | pad::PlayStation | pad::NativeHid : 0);
+    }
+
+    void idle() { hid_.idle(); gate_.reset(); }
 
 private:
+    sony::Hid hid_;
+    sony::Gate gate_;
+
     static uint32_t from_stick(int x, int y, bool stick) // y grows downwards
     {
         constexpr int far_enough = 18000;
@@ -90,6 +110,18 @@ private:
     static_assert(sizeof(State) == 16);
     ULONGLONG look_again_[4] = {};
 
+    static uint32_t buttons_from_xinput(uint16_t buttons)
+    {
+        uint32_t held = 0;
+        if (buttons & 0x0001) held |= pad::Up;
+        if (buttons & 0x0002) held |= pad::Down;
+        if (buttons & 0x0004) held |= pad::Left;
+        if (buttons & 0x0008) held |= pad::Right;
+        if (buttons & 0x1000) held |= pad::Accept;
+        if (buttons & 0x2000) held |= pad::Back;
+        return held;
+    }
+
     uint32_t xinput(bool stick)
     {
         const Module module(L"xinput1_4.dll");
@@ -97,8 +129,6 @@ private:
         // VISE's own file, with the controller as it is: without the buttons VISE makes from keys or hides from the title
         DWORD(WINAPI* state)(DWORD, void*);
         if (!module.find(state, "vise_xinput_get_raw_state") && !module.find(state, "XInputGetState")) return 0;
-        static constexpr struct { uint16_t button; uint32_t bit; } buttons[] = {
-            {0x1, pad::Up}, {0x2, pad::Down}, {0x4, pad::Left}, {0x8, pad::Right}, {0x1000, pad::Accept}, {0x2000, pad::Back}};
         uint32_t all = 0;
         const ULONGLONG now = GetTickCount64();
         for (DWORD i = 0; i < 4; ++i) {
@@ -109,8 +139,7 @@ private:
                 continue;
             }
             all |= from_stick(s.lx, -s.ly, stick);
-            for (const auto& b : buttons)
-                if (s.buttons & b.button) all |= b.bit;
+            all |= buttons_from_xinput(s.buttons);
         }
         return all;
     }

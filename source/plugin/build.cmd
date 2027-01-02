@@ -8,4 +8,4 @@ cd /d "%~dp0..\.."
 if not exist build\obj mkdir build\obj
 if not exist compiled\plugins mkdir compiled\plugins
 rc /nologo /fo build\obj\speedo.res source\plugin\speedo.rc || exit /b 1
-cl /nologo /LD /MT /O2 /EHsc /std:c++17 /W4 /Fo:build\obj\ /Fe:compiled\plugins\yass.asi source\plugin\speedo.cpp build\obj\speedo.res user32.lib /link /IMPLIB:build\obj\yass.lib || exit /b 1
+cl /nologo /LD /MT /O2 /EHsc /std:c++17 /W4 /Fo:build\obj\ /Fe:compiled\plugins\yass.asi source\plugin\speedo.cpp build\obj\speedo.res user32.lib hid.lib setupapi.lib /link /IMPLIB:build\obj\yass.lib || exit /b 1
